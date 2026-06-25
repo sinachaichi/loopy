@@ -3,12 +3,17 @@ from pathlib import Path
 import pytest
 
 from loopy_code.config import (
+    DEFAULT_BASE_URL,
     ConfigError,
+    Prompter,
     Settings,
+    ask_settings,
+    current_values,
     default_config_path,
     load_settings,
     merge_env,
     read_config_file,
+    terminal_prompter,
 )
 
 FULL_FILE = """
@@ -86,3 +91,44 @@ def test_load_settings_returns_none_when_incomplete(tmp_path: Path) -> None:
 def test_repr_hides_the_api_key() -> None:
     settings = Settings("m", "http://x", "secret-key")
     assert "secret-key" not in repr(settings)
+
+
+def scripted_prompter(answers: list[str], secrets: list[str]) -> Prompter:
+    questions: list[str] = []
+
+    def ask(question: str) -> str:
+        questions.append(question)
+        return answers.pop(0)
+
+    def ask_secret(question: str) -> str:
+        questions.append(question)
+        return secrets.pop(0)
+
+    return Prompter(ask=ask, ask_secret=ask_secret)
+
+
+def test_ask_settings_uses_answers() -> None:
+    prompter = scripted_prompter(["gpt-x", "http://localhost:1234/v1"], ["key-1"])
+    settings = ask_settings(prompter, {})
+    assert settings == Settings("gpt-x", "http://localhost:1234/v1", "key-1")
+
+
+def test_ask_settings_falls_back_to_defaults() -> None:
+    prompter = scripted_prompter(["", ""], [""])
+    current = {"model": "old-model", "api_key": "old-key"}
+    settings = ask_settings(prompter, current)
+    assert settings == Settings("old-model", DEFAULT_BASE_URL, "old-key")
+
+
+def test_current_values_merges_file_and_env(tmp_path: Path) -> None:
+    path = write(tmp_path, 'model = "m"\n')
+    assert current_values(path, {"LOOPY_API_KEY": "k"}) == {
+        "model": "m",
+        "api_key": "k",
+    }
+
+
+def test_terminal_prompter_hides_the_key() -> None:
+    prompter = terminal_prompter()
+    assert prompter.ask is input
+    assert prompter.ask_secret.__module__ == "getpass"
