@@ -1,3 +1,5 @@
+import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,9 +12,12 @@ from loopy_code.config import (
     ask_settings,
     current_values,
     default_config_path,
+    ensure_settings,
     load_settings,
     merge_env,
     read_config_file,
+    reconfigure,
+    save_settings,
     terminal_prompter,
 )
 
@@ -132,3 +137,40 @@ def test_terminal_prompter_hides_the_key() -> None:
     prompter = terminal_prompter()
     assert prompter.ask is input
     assert prompter.ask_secret.__module__ == "getpass"
+
+
+def test_save_then_load_round_trips_odd_characters(tmp_path: Path) -> None:
+    path = tmp_path / "nested" / "config.toml"
+    settings = Settings('model "q"', "http://x\\y", "key\twith\x7fcontrol")
+    save_settings(path, settings)
+    assert load_settings(path, {}) == settings
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes only")
+def test_saved_file_is_private(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("old", encoding="utf-8")
+    path.chmod(0o644)
+    save_settings(path, Settings("m", "http://x", "k"))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_ensure_settings_skips_prompt_when_complete(tmp_path: Path) -> None:
+    path = write(tmp_path, FULL_FILE)
+    prompter = scripted_prompter([], [])
+    assert ensure_settings(path, {}, prompter).model == "file-model"
+
+
+def test_ensure_settings_asks_and_saves_on_first_run(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    prompter = scripted_prompter(["m", ""], ["k"])
+    settings = ensure_settings(path, {}, prompter)
+    assert settings == Settings("m", DEFAULT_BASE_URL, "k")
+    assert load_settings(path, {}) == settings
+
+
+def test_reconfigure_keeps_the_old_key_when_left_empty(tmp_path: Path) -> None:
+    path = write(tmp_path, FULL_FILE)
+    prompter = scripted_prompter(["new-model", ""], [""])
+    settings = reconfigure(path, {}, prompter)
+    assert settings == Settings("new-model", "https://file.example/v1", "file-key")
