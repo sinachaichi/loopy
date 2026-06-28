@@ -8,6 +8,7 @@ from typing import Any
 import httpx
 
 from loopy_code.config import Settings
+from loopy_code.errors import NetworkError, error_from_response
 from loopy_code.messages import Message
 from loopy_code.stream import StreamEvent, parse_stream
 
@@ -27,13 +28,16 @@ class ChatClient:
         tools: Sequence[dict[str, Any]],
     ) -> Iterator[StreamEvent]:
         payload = build_payload(self.model, messages, tools)
-        with self._http.stream(
-            "POST", self._url, json=payload, headers=self._headers
-        ) as response:
-            if response.is_error:
-                response.read()
-                response.raise_for_status()
-            yield from parse_stream(response.iter_lines())
+        try:
+            with self._http.stream(
+                "POST", self._url, json=payload, headers=self._headers
+            ) as response:
+                if response.is_error:
+                    response.read()
+                    raise error_from_response(response)
+                yield from parse_stream(response.iter_lines())
+        except httpx.TransportError as exc:
+            raise NetworkError(f"cannot reach {self._url}: {exc}") from exc
 
 
 def build_payload(

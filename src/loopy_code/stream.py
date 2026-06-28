@@ -7,6 +7,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from typing import Any
 
+from loopy_code.errors import APIError
 from loopy_code.messages import Message, ToolCall
 
 
@@ -48,7 +49,13 @@ def parse_stream(lines: Iterable[str]) -> Iterator[StreamEvent]:
     calls: dict[int, _PartialCall] = {}
     finish_reason: str | None = None
     for data in iter_sse_data(lines):
-        choice = json.loads(data)["choices"][0]
+        try:
+            chunk = json.loads(data)
+        except json.JSONDecodeError as exc:
+            raise APIError(
+                f"server sent invalid JSON in the stream: {data[:80]}"
+            ) from exc
+        choice = chunk["choices"][0]
         delta = choice.get("delta") or {}
         content = delta.get("content")
         if content:
