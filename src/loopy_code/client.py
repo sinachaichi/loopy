@@ -2,10 +2,38 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
+import httpx
+
+from loopy_code.config import Settings
 from loopy_code.messages import Message
+from loopy_code.stream import StreamEvent, parse_stream
+
+
+class ChatClient:
+    """Streams chat completions from one endpoint and model."""
+
+    def __init__(self, settings: Settings, http: httpx.Client) -> None:
+        self.model = settings.model
+        self._url = settings.base_url.rstrip("/") + "/chat/completions"
+        self._headers = {"Authorization": f"Bearer {settings.api_key}"}
+        self._http = http
+
+    def stream(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[dict[str, Any]],
+    ) -> Iterator[StreamEvent]:
+        payload = build_payload(self.model, messages, tools)
+        with self._http.stream(
+            "POST", self._url, json=payload, headers=self._headers
+        ) as response:
+            if response.is_error:
+                response.read()
+                response.raise_for_status()
+            yield from parse_stream(response.iter_lines())
 
 
 def build_payload(
