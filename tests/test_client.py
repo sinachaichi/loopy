@@ -1,4 +1,5 @@
 import json
+from collections.abc import Iterator
 
 import httpx
 import pytest
@@ -19,8 +20,15 @@ from tests.sse import finish_chunk, sse, text_chunk
 SETTINGS = Settings(model="test-model", base_url="http://api.test/v1/", api_key="k")
 
 
-def make_client(handler: httpx.MockTransport) -> ChatClient:
-    return ChatClient(SETTINGS, httpx.Client(transport=handler))
+def make_client(
+    handler: httpx.MockTransport, sleeps: list[float] | None = None
+) -> ChatClient:
+    delays = [] if sleeps is None else sleeps
+    return ChatClient(SETTINGS, httpx.Client(transport=handler), sleep=delays.append)
+
+
+def scripted_transport(responses: list[httpx.Response]) -> httpx.MockTransport:
+    return httpx.MockTransport(lambda request: responses.pop(0))
 
 
 def test_payload_streams_and_includes_messages() -> None:
@@ -112,3 +120,59 @@ def test_transport_error_becomes_network_error() -> None:
 def test_invalid_json_in_stream_is_an_api_error() -> None:
     with pytest.raises(APIError, match="invalid JSON"):
         run_with_response(httpx.Response(200, content=b"data: {oops\n\n"))
+
+
+def test_rate_limit_is_retried_with_backoff() -> None:
+    ok = httpx.Response(200, content=sse(text_chunk("done"), finish_chunk()))
+    transport = scripted_transport([httpx.Response(429), httpx.Response(502), ok])
+    sleeps: list[float] = []
+    events = list(make_client(transport, sleeps).stream([Message.user("x")], []))
+    assert events[0] == TextDelta("done")
+    assert sleeps == [1.0, 2.0]
+
+
+def test_gives_up_after_max_retries() -> None:
+    transport = scripted_transport([httpx.Response(500) for _ in range(4)])
+    sleeps: list[float] = []
+    with pytest.raises(ServerError):
+        list(make_client(transport, sleeps).stream([Message.user("x")], []))
+    assert sleeps == [1.0, 2.0, 4.0]
+
+
+def test_auth_errors_are_not_retried() -> None:
+    transport = scripted_transport([httpx.Response(401)])
+    sleeps: list[float] = []
+    with pytest.raises(AuthError):
+        list(make_client(transport, sleeps).stream([Message.user("x")], []))
+    assert sleeps == []
+
+
+def test_network_errors_are_retried() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise httpx.ReadTimeout("slow")
+        return httpx.Response(200, content=sse(finish_chunk()))
+
+    events = list(make_client(httpx.MockTransport(handler)).stream([], []))
+    assert isinstance(events[-1], Completion)
+    assert calls == 2
+
+
+def test_no_retry_after_output_started() -> None:
+    class BrokenStream(httpx.SyncByteStream):
+        def __iter__(self) -> Iterator[bytes]:
+            yield sse(text_chunk("partial"))[: -len(b"data: [DONE]\n\n")]
+            raise httpx.ReadError("connection reset")
+
+    responses = [httpx.Response(200, stream=BrokenStream())]
+    sleeps: list[float] = []
+    client = make_client(scripted_transport(responses), sleeps)
+    seen: list[object] = []
+    with pytest.raises(NetworkError):
+        seen.extend(client.stream([Message.user("x")], []))
+    assert seen == [TextDelta("partial")]
+    assert sleeps == []

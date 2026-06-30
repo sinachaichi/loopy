@@ -2,32 +2,69 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+import time
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any
 
 import httpx
 
 from loopy_code.config import Settings
-from loopy_code.errors import NetworkError, error_from_response
+from loopy_code.errors import (
+    NetworkError,
+    RateLimitError,
+    ServerError,
+    error_from_response,
+)
 from loopy_code.messages import Message
 from loopy_code.stream import StreamEvent, parse_stream
+
+RETRYABLE = (RateLimitError, ServerError, NetworkError)
 
 
 class ChatClient:
     """Streams chat completions from one endpoint and model."""
 
-    def __init__(self, settings: Settings, http: httpx.Client) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        http: httpx.Client,
+        *,
+        max_retries: int = 3,
+        backoff: float = 1.0,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.model = settings.model
         self._url = settings.base_url.rstrip("/") + "/chat/completions"
         self._headers = {"Authorization": f"Bearer {settings.api_key}"}
         self._http = http
+        self._max_retries = max_retries
+        self._backoff = backoff
+        self._sleep = sleep
 
     def stream(
         self,
         messages: Sequence[Message],
         tools: Sequence[dict[str, Any]],
     ) -> Iterator[StreamEvent]:
+        """Stream one completion, retrying failures that happen before any output."""
         payload = build_payload(self.model, messages, tools)
+        attempt = 0
+        while True:
+            started = False
+            try:
+                for event in self._stream_once(payload):
+                    started = True
+                    yield event
+            except RETRYABLE:
+                # Once text was shown, a retry would print it twice.
+                if started or attempt >= self._max_retries:
+                    raise
+                self._sleep(self._backoff * 2**attempt)
+                attempt += 1
+            else:
+                return
+
+    def _stream_once(self, payload: dict[str, Any]) -> Iterator[StreamEvent]:
         try:
             with self._http.stream(
                 "POST", self._url, json=payload, headers=self._headers
