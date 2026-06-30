@@ -11,6 +11,8 @@ from pathlib import Path
 
 import platformdirs
 
+from loopy_code.errors import LoopyError
+
 if sys.version_info >= (3, 11):
     import tomllib
 else:
@@ -26,7 +28,7 @@ ENV_VARS = {
 }
 
 
-class ConfigError(Exception):
+class ConfigError(LoopyError):
     """The config file exists but cannot be used."""
 
 
