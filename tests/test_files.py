@@ -1,0 +1,49 @@
+from pathlib import Path
+
+import pytest
+
+from loopy_code.tools.base import ToolError
+from loopy_code.tools.files import read_file_tool
+
+
+def test_reads_numbered_lines(root: Path) -> None:
+    (root / "a.txt").write_text("one\ntwo\n", encoding="utf-8")
+    output = read_file_tool(root).run({"path": "a.txt"})
+    assert output == "     1\tone\n     2\ttwo"
+
+
+def test_offset_and_limit(root: Path) -> None:
+    (root / "a.txt").write_text("\n".join(f"l{i}" for i in range(1, 11)))
+    output = read_file_tool(root).run({"path": "a.txt", "offset": 3, "limit": 2})
+    assert output.splitlines() == [
+        "     3\tl3",
+        "     4\tl4",
+        "... 6 more lines, use offset to read on",
+    ]
+
+
+def test_empty_file(root: Path) -> None:
+    (root / "empty.txt").write_text("")
+    assert read_file_tool(root).run({"path": "empty.txt"}) == "empty.txt is empty"
+
+
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        ("missing.txt", "does not exist"),
+        ("sub", "is a directory"),
+        ("bin.dat", "not a UTF-8 text file"),
+        ("../outside.txt", "outside the project root"),
+    ],
+)
+def test_read_errors(root: Path, path: str, message: str) -> None:
+    (root / "sub").mkdir()
+    (root / "bin.dat").write_bytes(b"\xff\xfe\x00\x81")
+    with pytest.raises(ToolError, match=message):
+        read_file_tool(root).run({"path": path})
+
+
+def test_rejects_bad_offset(root: Path) -> None:
+    (root / "a.txt").write_text("x")
+    with pytest.raises(ToolError, match="at least 1"):
+        read_file_tool(root).run({"path": "a.txt", "offset": -2})

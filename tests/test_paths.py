@@ -6,11 +6,6 @@ from loopy_code.tools.base import ToolError
 from loopy_code.tools.paths import display_path, resolve_inside
 
 
-@pytest.fixture
-def root(tmp_path: Path) -> Path:
-    return tmp_path.resolve()
-
-
 @pytest.mark.parametrize("path", ["a.py", "src/a.py", "./src/../a.py", "."])
 def test_paths_inside_the_root_are_allowed(root: Path, path: str) -> None:
     resolved = resolve_inside(root, path)
