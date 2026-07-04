@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from loopy_code.tools.base import ToolError
-from loopy_code.tools.files import read_file_tool, write_file_tool
+from loopy_code.tools.files import edit_file_tool, read_file_tool, write_file_tool
 
 
 def test_reads_numbered_lines(root: Path) -> None:
@@ -72,3 +72,53 @@ def test_write_refuses_directories_and_escapes(root: Path) -> None:
     with pytest.raises(ToolError, match="outside"):
         tool.run({"path": "../evil.txt", "content": ""})
     assert not (root.parent / "evil.txt").exists()
+
+
+def test_edit_replaces_a_unique_match(root: Path) -> None:
+    (root / "a.py").write_text("x = 1\ny = 2\n")
+    tool = edit_file_tool(root)
+    assert tool.needs_permission
+    output = tool.run({"path": "a.py", "old_string": "y = 2", "new_string": "y = 3"})
+    assert output == "edited a.py (1 replacement)"
+    assert (root / "a.py").read_text() == "x = 1\ny = 3\n"
+
+
+def test_edit_refuses_ambiguous_match(root: Path) -> None:
+    (root / "a.py").write_text("x\nx\n")
+    with pytest.raises(ToolError, match="matches 2 times"):
+        edit_file_tool(root).run({"path": "a.py", "old_string": "x", "new_string": "y"})
+    assert (root / "a.py").read_text() == "x\nx\n"
+
+
+def test_edit_replace_all(root: Path) -> None:
+    (root / "a.py").write_text("x\nx\n")
+    output = edit_file_tool(root).run(
+        {"path": "a.py", "old_string": "x", "new_string": "y", "replace_all": True}
+    )
+    assert output == "edited a.py (2 replacements)"
+    assert (root / "a.py").read_text() == "y\ny\n"
+
+
+def test_edit_keeps_crlf_line_endings(root: Path) -> None:
+    (root / "a.txt").write_bytes(b"one\r\ntwo\r\n")
+    edit_file_tool(root).run({"path": "a.txt", "old_string": "two", "new_string": "2"})
+    assert (root / "a.txt").read_bytes() == b"one\r\n2\r\n"
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("nope", "x", "not found"),
+        ("", "x", "must not be empty"),
+        ("same", "same", "are the same"),
+    ],
+)
+def test_edit_errors(root: Path, old: str, new: str, message: str) -> None:
+    (root / "a.py").write_text("same\n")
+    with pytest.raises(ToolError, match=message):
+        edit_file_tool(root).run({"path": "a.py", "old_string": old, "new_string": new})
+
+
+def test_edit_missing_file(root: Path) -> None:
+    with pytest.raises(ToolError, match="does not exist"):
+        edit_file_tool(root).run({"path": "x.py", "old_string": "a", "new_string": "b"})

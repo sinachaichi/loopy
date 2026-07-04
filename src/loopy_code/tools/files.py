@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loopy_code.tools.base import Args, Tool, ToolError, get_int, get_str
+from loopy_code.tools.base import Args, Tool, ToolError, get_bool, get_int, get_str
 from loopy_code.tools.paths import display_path, resolve_inside
 
 DEFAULT_READ_LIMIT = 2000
@@ -101,6 +101,55 @@ def write_file_tool(root: Path) -> Tool:
                 "content": {"type": "string", "description": "Full file content."},
             },
             "required": ["path", "content"],
+            "additionalProperties": False,
+        },
+        run=run,
+        needs_permission=True,
+    )
+
+
+def edit_file_tool(root: Path) -> Tool:
+    def run(args: Args) -> str:
+        shown = get_str(args, "path")
+        old = get_str(args, "old_string")
+        new = get_str(args, "new_string")
+        replace_all = get_bool(args, "replace_all")
+        path = resolve_inside(root, shown)
+        if not old:
+            raise ToolError("old_string must not be empty, use write_file instead")
+        if old == new:
+            raise ToolError("old_string and new_string are the same")
+        content = read_text(path, shown)
+        count = content.count(old)
+        if count == 0:
+            raise ToolError(f"old_string not found in {shown}")
+        if count > 1 and not replace_all:
+            raise ToolError(
+                f"old_string matches {count} times in {shown}. "
+                "Add more context to make it unique or set replace_all."
+            )
+        write_text(path, content.replace(old, new))
+        noun = "replacement" if count == 1 else "replacements"
+        return f"edited {display_path(root, path)} ({count} {noun})"
+
+    return Tool(
+        name="edit_file",
+        description=(
+            "Replace an exact string in a file. old_string must match once "
+            "unless replace_all is true. Read the file first."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "old_string": {
+                    "type": "string",
+                    "description": "Exact text to replace, including whitespace.",
+                },
+                "new_string": {"type": "string"},
+                "replace_all": {"type": "boolean", "default": False},
+            },
+            "required": ["path", "old_string", "new_string"],
             "additionalProperties": False,
         },
         run=run,
