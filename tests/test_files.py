@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from loopy_code.tools.base import ToolError
-from loopy_code.tools.files import read_file_tool
+from loopy_code.tools.files import read_file_tool, write_file_tool
 
 
 def test_reads_numbered_lines(root: Path) -> None:
@@ -47,3 +47,28 @@ def test_rejects_bad_offset(root: Path) -> None:
     (root / "a.txt").write_text("x")
     with pytest.raises(ToolError, match="at least 1"):
         read_file_tool(root).run({"path": "a.txt", "offset": -2})
+
+
+def test_write_creates_parent_dirs(root: Path) -> None:
+    tool = write_file_tool(root)
+    assert tool.needs_permission
+    output = tool.run({"path": "src/new.py", "content": "a\nb\n"})
+    assert output == "created src/new.py (2 lines)"
+    assert (root / "src" / "new.py").read_text() == "a\nb\n"
+
+
+def test_write_overwrites_and_keeps_newlines_as_given(root: Path) -> None:
+    (root / "a.txt").write_text("old")
+    output = write_file_tool(root).run({"path": "a.txt", "content": "x\r\ny"})
+    assert output == "overwrote a.txt (2 lines)"
+    assert (root / "a.txt").read_bytes() == b"x\r\ny"
+
+
+def test_write_refuses_directories_and_escapes(root: Path) -> None:
+    (root / "sub").mkdir()
+    tool = write_file_tool(root)
+    with pytest.raises(ToolError, match="is a directory"):
+        tool.run({"path": "sub", "content": ""})
+    with pytest.raises(ToolError, match="outside"):
+        tool.run({"path": "../evil.txt", "content": ""})
+    assert not (root.parent / "evil.txt").exists()

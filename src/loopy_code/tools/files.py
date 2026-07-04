@@ -67,3 +67,42 @@ def read_file_tool(root: Path) -> Tool:
         },
         run=run,
     )
+
+
+def write_text(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(content)
+
+
+def write_file_tool(root: Path) -> Tool:
+    def run(args: Args) -> str:
+        shown = get_str(args, "path")
+        content = get_str(args, "content")
+        path = resolve_inside(root, shown)
+        if path.is_dir():
+            raise ToolError(f"{shown} is a directory")
+        existed = path.exists()
+        write_text(path, content)
+        verb = "overwrote" if existed else "created"
+        lines = len(content.splitlines())
+        return f"{verb} {display_path(root, path)} ({lines} lines)"
+
+    return Tool(
+        name="write_file",
+        description="Create or overwrite a file with the given content.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Path relative to the project root.",
+                },
+                "content": {"type": "string", "description": "Full file content."},
+            },
+            "required": ["path", "content"],
+            "additionalProperties": False,
+        },
+        run=run,
+        needs_permission=True,
+    )
