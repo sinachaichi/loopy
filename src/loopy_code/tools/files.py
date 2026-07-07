@@ -155,3 +155,34 @@ def edit_file_tool(root: Path) -> Tool:
         run=run,
         needs_permission=True,
     )
+
+
+MAX_LIST_ENTRIES = 500
+
+
+def list_dir_tool(root: Path) -> Tool:
+    def run(args: Args) -> str:
+        shown = get_str(args, "path", ".")
+        path = resolve_inside(root, shown)
+        if not path.is_dir():
+            raise ToolError(f"{shown} is not a directory")
+        entries = sorted(path.iterdir(), key=lambda entry: entry.name)
+        names = [entry.name + ("/" if entry.is_dir() else "") for entry in entries]
+        if not names:
+            return f"{display_path(root, path)} is empty"
+        if len(names) > MAX_LIST_ENTRIES:
+            hidden = len(names) - MAX_LIST_ENTRIES
+            names = [*names[:MAX_LIST_ENTRIES], f"... {hidden} more entries"]
+        return "\n".join(names)
+
+    return Tool(
+        name="list_dir",
+        description="List entries of a directory. Directories end with a slash.",
+        parameters={
+            "type": "object",
+            "properties": {"path": {"type": "string", "default": "."}},
+            "required": [],
+            "additionalProperties": False,
+        },
+        run=run,
+    )

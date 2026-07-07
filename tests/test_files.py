@@ -3,7 +3,13 @@ from pathlib import Path
 import pytest
 
 from loopy_code.tools.base import ToolError
-from loopy_code.tools.files import edit_file_tool, read_file_tool, write_file_tool
+from loopy_code.tools.files import (
+    MAX_LIST_ENTRIES,
+    edit_file_tool,
+    list_dir_tool,
+    read_file_tool,
+    write_file_tool,
+)
 
 
 def test_reads_numbered_lines(root: Path) -> None:
@@ -122,3 +128,30 @@ def test_edit_errors(root: Path, old: str, new: str, message: str) -> None:
 def test_edit_missing_file(root: Path) -> None:
     with pytest.raises(ToolError, match="does not exist"):
         edit_file_tool(root).run({"path": "x.py", "old_string": "a", "new_string": "b"})
+
+
+def test_list_dir_marks_directories(root: Path) -> None:
+    (root / "b.txt").write_text("")
+    (root / "a").mkdir()
+    (root / "a" / "inner.txt").write_text("")
+    assert list_dir_tool(root).run({}) == "a/\nb.txt"
+    assert list_dir_tool(root).run({"path": "a"}) == "inner.txt"
+
+
+def test_list_dir_empty_and_errors(root: Path) -> None:
+    (root / "empty").mkdir()
+    (root / "f.txt").write_text("")
+    tool = list_dir_tool(root)
+    assert tool.run({"path": "empty"}) == "empty is empty"
+    with pytest.raises(ToolError, match="not a directory"):
+        tool.run({"path": "f.txt"})
+    with pytest.raises(ToolError, match="outside"):
+        tool.run({"path": ".."})
+
+
+def test_list_dir_caps_entries(root: Path) -> None:
+    for i in range(MAX_LIST_ENTRIES + 3):
+        (root / f"f{i:04}.txt").write_text("")
+    lines = list_dir_tool(root).run({}).splitlines()
+    assert len(lines) == MAX_LIST_ENTRIES + 1
+    assert lines[-1] == "... 3 more entries"
