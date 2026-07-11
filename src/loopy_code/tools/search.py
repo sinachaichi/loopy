@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import fnmatch
+import os
+import re
+from collections.abc import Iterator
 from pathlib import Path, PurePath
 
-from loopy_code.tools.base import Args, Tool, ToolError, get_str
+from loopy_code.tools.base import Args, Tool, ToolError, get_bool, get_str
 from loopy_code.tools.paths import display_path, resolve_inside
 
 MAX_GLOB_RESULTS = 200
+MAX_GREP_MATCHES = 200
+MAX_LINE_LENGTH = 300
 
 # Folders that are big, generated, or both. Searching them is slow and noisy.
 IGNORED_DIRS = frozenset(
@@ -66,3 +72,70 @@ def glob_tool(root: Path) -> Tool:
         },
         run=run,
     )
+
+
+def iter_files(root: Path, base: Path) -> Iterator[Path]:
+    if base.is_file():
+        yield base
+        return
+    for folder, dirs, files in os.walk(base):
+        # Pruning in place stops os.walk from going into ignored folders.
+        dirs[:] = sorted(d for d in dirs if d not in IGNORED_DIRS)
+        for name in sorted(files):
+            yield Path(folder) / name
+
+
+def grep_tool(root: Path) -> Tool:
+    def run(args: Args) -> str:
+        flags = re.IGNORECASE if get_bool(args, "ignore_case") else 0
+        try:
+            regex = re.compile(get_str(args, "pattern"), flags)
+        except re.error as exc:
+            raise ToolError(f"invalid regular expression: {exc}") from None
+        base = resolve_inside(root, get_str(args, "path", "."))
+        if not base.exists():
+            raise ToolError(f"{display_path(root, base)} does not exist")
+        include = get_str(args, "include", "*")
+        matches: list[str] = []
+        for path in iter_files(root, base):
+            if not fnmatch.fnmatch(path.name, include):
+                continue
+            matches.extend(_grep_file(root, path, regex))
+            if len(matches) >= MAX_GREP_MATCHES:
+                matches = matches[:MAX_GREP_MATCHES]
+                matches.append(f"stopped after {MAX_GREP_MATCHES} matches")
+                break
+        return "\n".join(matches) if matches else "no matches"
+
+    return Tool(
+        name="grep",
+        description="Search file contents with a Python regular expression.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string"},
+                "path": {"type": "string", "default": "."},
+                "include": {
+                    "type": "string",
+                    "description": "Glob filter for file names, e.g. *.py",
+                },
+                "ignore_case": {"type": "boolean", "default": False},
+            },
+            "required": ["pattern"],
+            "additionalProperties": False,
+        },
+        run=run,
+    )
+
+
+def _grep_file(root: Path, path: Path, regex: re.Pattern[str]) -> list[str]:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    shown = display_path(root, path)
+    return [
+        f"{shown}:{number}: {line[:MAX_LINE_LENGTH]}"
+        for number, line in enumerate(text.splitlines(), 1)
+        if regex.search(line)
+    ]
