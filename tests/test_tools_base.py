@@ -79,3 +79,9 @@ def test_get_bool() -> None:
     assert get_bool({}, "b") is False
     with pytest.raises(ToolError, match="true or false"):
         get_bool({"b": "yes"}, "b")
+
+
+def test_execute_truncates_long_output() -> None:
+    output = ToolRegistry([ECHO]).execute("echo", {"text": "x" * 50_000})
+    assert len(output) < 21_000
+    assert "characters cut" in output
