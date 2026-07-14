@@ -1,0 +1,57 @@
+import subprocess
+import time
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from loopy_code.tools.base import ToolError
+from loopy_code.tools.shell import run_command_tool, run_shell
+
+
+def test_runs_in_the_project_root(root: Path) -> None:
+    (root / "marker.txt").write_text("")
+    tool = run_command_tool(root)
+    assert tool.needs_permission
+    output = tool.run({"command": "ls"})
+    assert output.splitlines() == ["exit code 0", "marker.txt"]
+
+
+def test_reports_exit_code_and_stderr(root: Path) -> None:
+    output = run_command_tool(root).run({"command": "echo oops >&2; exit 3"})
+    assert output.splitlines() == ["exit code 3", "oops"]
+
+
+def test_timeout_kills_the_command(root: Path) -> None:
+    started = time.monotonic()
+    result = run_shell("echo start; sleep 10", root, timeout=0.5)
+    assert time.monotonic() - started < 5
+    assert result.timed_out
+    assert result.exit_code is None
+    assert result.output.strip() == "start"
+
+
+def test_timeout_is_a_tool_error(root: Path) -> None:
+    with pytest.raises(ToolError, match="timed out after 1s"):
+        run_command_tool(root).run({"command": "sleep 5", "timeout": 1})
+
+
+def test_rejects_out_of_range_timeout(root: Path) -> None:
+    with pytest.raises(ToolError, match="between 1 and 600"):
+        run_command_tool(root).run({"command": "true", "timeout": 601})
+
+
+def test_ctrl_c_kills_the_command_and_propagates(
+    root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def interrupted(self: subprocess.Popen[bytes], *args: Any, **kwargs: Any) -> Any:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        run_shell("sleep 10", root, timeout=30)
+
+
+def test_invalid_utf8_output_is_replaced(root: Path) -> None:
+    result = run_shell(r"printf '\377ok'", root, timeout=10)
+    assert result.output == "�ok"

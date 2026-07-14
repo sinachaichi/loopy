@@ -6,6 +6,8 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from loopy_code.truncate import truncate
+
 Args = Mapping[str, Any]
 
 
@@ -53,7 +55,7 @@ class ToolRegistry:
         return [tool.schema() for tool in self._tools.values()]
 
     def execute(self, name: str, args: Args) -> str:
-        return self.get(name).run(args)
+        return truncate(self.get(name).run(args))
 
 
 def get_str(args: Args, name: str, default: str | None = None) -> str:
