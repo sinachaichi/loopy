@@ -4,7 +4,7 @@ import pytest
 
 from loopy_code.agent import Agent, Outcome
 from loopy_code.errors import APIError
-from loopy_code.messages import ToolCall
+from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.stream import StreamEvent, TextDelta
 from loopy_code.tools.base import ToolRegistry
 from loopy_code.tools.files import read_file_tool, write_file_tool
@@ -13,14 +13,20 @@ from tests.fakes import ScriptedClient, text_reply, tool_reply
 
 class Recorder:
     def __init__(self) -> None:
-        self.text: list[str] = []
-        self.tools: list[tuple[str, str]] = []
+        self.events: list[AgentEvent] = []
 
-    def on_text(self, text: str) -> None:
-        self.text.append(text)
+    def __call__(self, event: AgentEvent) -> None:
+        self.events.append(event)
 
-    def on_tool(self, call: ToolCall, output: str) -> None:
-        self.tools.append((call.name, output))
+    @property
+    def text(self) -> list[str]:
+        return [e.text for e in self.events if isinstance(e, AssistantText)]
+
+    @property
+    def tools(self) -> list[tuple[str, str]]:
+        return [
+            (e.call.name, e.output) for e in self.events if isinstance(e, ToolFinished)
+        ]
 
 
 def make_agent(
@@ -32,8 +38,7 @@ def make_agent(
     agent = Agent(
         client,
         registry,
-        on_text=recorder.on_text,
-        on_tool=recorder.on_tool,
+        on_event=recorder,
         max_steps=max_steps,
     )
     return agent, client, recorder
@@ -75,6 +80,8 @@ def test_tool_errors_are_reported_to_the_model(root: Path) -> None:
         ("read_file", "error: missing.txt does not exist"),
         ("nope", "error: unknown tool: nope"),
     ]
+    finished = [e for e in recorder.events if isinstance(e, ToolFinished)]
+    assert all(e.is_error for e in finished)
     assert len(client.requests) == 2
 
 
@@ -101,3 +108,15 @@ def test_stops_after_max_steps(root: Path) -> None:
     assert len(recorder.tools) == 2
     # The last tool result is in history, so the user can ask to go on.
     assert agent.history[-1].role == "tool"
+
+
+def test_events_come_in_order(root: Path) -> None:
+    (root / "a.txt").write_text("x")
+    replies = [tool_reply(("read_file", '{"path": "a.txt"}')), text_reply("done")]
+    agent, _, recorder = make_agent(root, replies)
+    agent.run("go")
+    kinds = [type(e) for e in recorder.events]
+    assert kinds == [ToolStarted, ToolFinished, AssistantText]
+    finished = recorder.events[1]
+    assert isinstance(finished, ToolFinished)
+    assert not finished.is_error

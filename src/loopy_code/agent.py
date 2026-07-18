@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterator, Sequence
 from typing import Any, Protocol
 
 from loopy_code.errors import APIError
+from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import Message, ToolCall
 from loopy_code.stream import Completion, StreamEvent, TextDelta
 from loopy_code.tools.base import ToolError, ToolRegistry
@@ -40,8 +41,7 @@ class Agent:
         client: ModelClient,
         tools: ToolRegistry,
         *,
-        on_text: Callable[[str], None],
-        on_tool: Callable[[ToolCall, str], None],
+        on_event: Callable[[AgentEvent], None],
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
         max_steps: int = DEFAULT_MAX_STEPS,
     ) -> None:
@@ -50,8 +50,7 @@ class Agent:
         self.system_prompt = system_prompt
         self.max_steps = max_steps
         self.history: list[Message] = []
-        self._on_text = on_text
-        self._on_tool = on_tool
+        self._emit = on_event
 
     def run(self, prompt: str) -> Outcome:
         """Handle one user request until the model stops calling tools.
@@ -66,8 +65,9 @@ class Agent:
             if not message.tool_calls:
                 return Outcome.DONE
             for call in message.tool_calls:
-                output = self._run_tool(call)
-                self._on_tool(call, output)
+                self._emit(ToolStarted(call))
+                output, is_error = self._run_tool(call)
+                self._emit(ToolFinished(call, output, is_error))
                 self.history.append(Message.tool_result(call.id, output))
         return Outcome.STEP_LIMIT
 
@@ -75,14 +75,14 @@ class Agent:
         messages = [Message.system(self.system_prompt), *self.history]
         for event in self.client.stream(messages, self.tools.schemas()):
             if isinstance(event, TextDelta):
-                self._on_text(event.text)
+                self._emit(AssistantText(event.text))
             elif isinstance(event, Completion):
                 return event.message
         raise APIError("the response ended without a final message")
 
-    def _run_tool(self, call: ToolCall) -> str:
+    def _run_tool(self, call: ToolCall) -> tuple[str, bool]:
         args = json.loads(call.arguments)
         try:
-            return self.tools.execute(call.name, args)
+            return self.tools.execute(call.name, args), False
         except ToolError as exc:
-            return f"error: {exc}"
+            return f"error: {exc}", True
