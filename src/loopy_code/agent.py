@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import enum
 import json
 from collections.abc import Callable, Iterator, Sequence
 from typing import Any, Protocol
@@ -11,10 +12,16 @@ from loopy_code.messages import Message, ToolCall
 from loopy_code.stream import Completion, StreamEvent, TextDelta
 from loopy_code.tools.base import ToolError, ToolRegistry
 
+DEFAULT_MAX_STEPS = 25
 DEFAULT_SYSTEM_PROMPT = """\
 You are loopy, a coding agent that works in the user's project directory.
 Use the tools to look at files before you change them. Prefer edit_file
 for small changes. Keep answers short and say what you changed."""
+
+
+class Outcome(enum.Enum):
+    DONE = "done"
+    STEP_LIMIT = "step_limit"
 
 
 class ModelClient(Protocol):
@@ -36,26 +43,33 @@ class Agent:
         on_text: Callable[[str], None],
         on_tool: Callable[[ToolCall, str], None],
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
+        max_steps: int = DEFAULT_MAX_STEPS,
     ) -> None:
         self.client = client
         self.tools = tools
         self.system_prompt = system_prompt
+        self.max_steps = max_steps
         self.history: list[Message] = []
         self._on_text = on_text
         self._on_tool = on_tool
 
-    def run(self, prompt: str) -> None:
-        """Handle one user request until the model stops calling tools."""
+    def run(self, prompt: str) -> Outcome:
+        """Handle one user request until the model stops calling tools.
+
+        A step is one model reply. A model stuck in a loop of tool calls
+        is stopped after max_steps replies.
+        """
         self.history.append(Message.user(prompt))
-        while True:
+        for _ in range(self.max_steps):
             message = self._complete()
             self.history.append(message)
             if not message.tool_calls:
-                return
+                return Outcome.DONE
             for call in message.tool_calls:
                 output = self._run_tool(call)
                 self._on_tool(call, output)
                 self.history.append(Message.tool_result(call.id, output))
+        return Outcome.STEP_LIMIT
 
     def _complete(self) -> Message:
         messages = [Message.system(self.system_prompt), *self.history]

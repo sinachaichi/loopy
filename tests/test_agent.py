@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from loopy_code.agent import Agent
+from loopy_code.agent import Agent, Outcome
 from loopy_code.errors import APIError
 from loopy_code.messages import ToolCall
 from loopy_code.stream import StreamEvent, TextDelta
@@ -24,18 +24,24 @@ class Recorder:
 
 
 def make_agent(
-    root: Path, replies: list[list[StreamEvent]]
+    root: Path, replies: list[list[StreamEvent]], max_steps: int = 25
 ) -> tuple[Agent, ScriptedClient, Recorder]:
     client = ScriptedClient(replies)
     recorder = Recorder()
     registry = ToolRegistry([read_file_tool(root), write_file_tool(root)])
-    agent = Agent(client, registry, on_text=recorder.on_text, on_tool=recorder.on_tool)
+    agent = Agent(
+        client,
+        registry,
+        on_text=recorder.on_text,
+        on_tool=recorder.on_tool,
+        max_steps=max_steps,
+    )
     return agent, client, recorder
 
 
 def test_plain_answer_ends_the_run(root: Path) -> None:
     agent, client, recorder = make_agent(root, [text_reply("hello")])
-    agent.run("hi")
+    assert agent.run("hi") is Outcome.DONE
     assert recorder.text == ["hello"]
     assert [m.role for m in client.requests[0]] == ["system", "user"]
     assert [m.role for m in agent.history] == ["user", "assistant"]
@@ -84,3 +90,14 @@ def test_stream_without_completion_is_an_error(root: Path) -> None:
     agent, _, _ = make_agent(root, [[TextDelta("cut off")]])
     with pytest.raises(APIError, match="without a final message"):
         agent.run("go")
+
+
+def test_stops_after_max_steps(root: Path) -> None:
+    (root / "a.txt").write_text("x")
+    looping = [tool_reply(("read_file", '{"path": "a.txt"}')) for _ in range(3)]
+    agent, client, recorder = make_agent(root, looping, max_steps=2)
+    assert agent.run("go") is Outcome.STEP_LIMIT
+    assert len(client.requests) == 2
+    assert len(recorder.tools) == 2
+    # The last tool result is in history, so the user can ask to go on.
+    assert agent.history[-1].role == "tool"
