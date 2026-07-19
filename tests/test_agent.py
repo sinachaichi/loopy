@@ -5,6 +5,7 @@ import pytest
 from loopy_code.agent import Agent, Outcome
 from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
+from loopy_code.permissions import PermissionRequest, Permissions
 from loopy_code.stream import StreamEvent, TextDelta
 from loopy_code.tools.base import ToolRegistry
 from loopy_code.tools.files import read_file_tool, write_file_tool
@@ -29,8 +30,15 @@ class Recorder:
         ]
 
 
+def allow_all(request: PermissionRequest) -> bool:
+    return True
+
+
 def make_agent(
-    root: Path, replies: list[list[StreamEvent]], max_steps: int = 25
+    root: Path,
+    replies: list[list[StreamEvent]],
+    max_steps: int = 25,
+    permissions: Permissions | None = None,
 ) -> tuple[Agent, ScriptedClient, Recorder]:
     client = ScriptedClient(replies)
     recorder = Recorder()
@@ -38,6 +46,7 @@ def make_agent(
     agent = Agent(
         client,
         registry,
+        permissions or Permissions(allow_all),
         on_event=recorder,
         max_steps=max_steps,
     )
@@ -120,3 +129,33 @@ def test_events_come_in_order(root: Path) -> None:
     finished = recorder.events[1]
     assert isinstance(finished, ToolFinished)
     assert not finished.is_error
+
+
+def test_denied_tool_does_not_run(root: Path) -> None:
+    asked: list[PermissionRequest] = []
+
+    def deny(request: PermissionRequest) -> bool:
+        asked.append(request)
+        return False
+
+    replies = [
+        tool_reply(("write_file", '{"path": "a.txt", "content": "x"}')),
+        text_reply("ok"),
+    ]
+    agent, _, recorder = make_agent(root, replies, permissions=Permissions(deny))
+    agent.run("write it")
+    assert asked == [PermissionRequest("write_file", "a.txt")]
+    assert recorder.tools == [("write_file", "error: the user denied this tool call")]
+    assert not (root / "a.txt").exists()
+
+
+def test_read_only_tools_do_not_ask(root: Path) -> None:
+    (root / "a.txt").write_text("x")
+
+    def fail(request: PermissionRequest) -> bool:
+        raise AssertionError("should not ask")
+
+    replies = [tool_reply(("read_file", '{"path": "a.txt"}')), text_reply("ok")]
+    agent, _, recorder = make_agent(root, replies, permissions=Permissions(fail))
+    agent.run("read it")
+    assert recorder.tools == [("read_file", "     1\tx")]
