@@ -5,7 +5,7 @@ import pytest
 from loopy_code.agent import Agent, Outcome
 from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
-from loopy_code.permissions import PermissionRequest, Permissions
+from loopy_code.permissions import Answer, PermissionRequest, Permissions
 from loopy_code.stream import StreamEvent, TextDelta
 from loopy_code.tools.base import ToolRegistry
 from loopy_code.tools.files import read_file_tool, write_file_tool
@@ -30,8 +30,8 @@ class Recorder:
         ]
 
 
-def allow_all(request: PermissionRequest) -> bool:
-    return True
+def allow_all(request: PermissionRequest) -> Answer:
+    return Answer.YES
 
 
 def make_agent(
@@ -134,9 +134,9 @@ def test_events_come_in_order(root: Path) -> None:
 def test_denied_tool_does_not_run(root: Path) -> None:
     asked: list[PermissionRequest] = []
 
-    def deny(request: PermissionRequest) -> bool:
+    def deny(request: PermissionRequest) -> Answer:
         asked.append(request)
-        return False
+        return Answer.NO
 
     replies = [
         tool_reply(("write_file", '{"path": "a.txt", "content": "x"}')),
@@ -152,7 +152,7 @@ def test_denied_tool_does_not_run(root: Path) -> None:
 def test_read_only_tools_do_not_ask(root: Path) -> None:
     (root / "a.txt").write_text("x")
 
-    def fail(request: PermissionRequest) -> bool:
+    def fail(request: PermissionRequest) -> Answer:
         raise AssertionError("should not ask")
 
     replies = [tool_reply(("read_file", '{"path": "a.txt"}')), text_reply("ok")]

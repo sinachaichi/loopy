@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import enum
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -13,9 +14,32 @@ class PermissionRequest:
     summary: str
 
 
+class Answer(enum.Enum):
+    YES = "yes"
+    NO = "no"
+    ALWAYS = "always"
+
+
 class Permissions:
-    def __init__(self, ask: Callable[[PermissionRequest], bool]) -> None:
+    """Asks the user, unless the tool was allowed for the whole session.
+
+    With auto_approve (the --yes flag) nothing is asked at all.
+    """
+
+    def __init__(
+        self,
+        ask: Callable[[PermissionRequest], Answer],
+        *,
+        auto_approve: bool = False,
+    ) -> None:
         self._ask = ask
+        self._auto_approve = auto_approve
+        self._always: set[str] = set()
 
     def allows(self, request: PermissionRequest) -> bool:
-        return self._ask(request)
+        if self._auto_approve or request.tool in self._always:
+            return True
+        answer = self._ask(request)
+        if answer is Answer.ALWAYS:
+            self._always.add(request.tool)
+        return answer is not Answer.NO
