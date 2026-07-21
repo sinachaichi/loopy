@@ -7,6 +7,7 @@ from loopy_code.tools.base import (
     Tool,
     ToolError,
     ToolRegistry,
+    call_summary,
     get_bool,
     get_int,
     get_str,
@@ -85,3 +86,10 @@ def test_execute_truncates_long_output() -> None:
     output = ToolRegistry([ECHO]).execute("echo", {"text": "x" * 50_000})
     assert len(output) < 21_000
     assert "characters cut" in output
+
+
+def test_call_summary_prefers_command_then_path() -> None:
+    assert call_summary({"command": "ls", "path": "x"}) == "ls"
+    assert call_summary({"path": "a.py", "content": "..."}) == "a.py"
+    assert call_summary({"pattern": "*.py"}) == "*.py"
+    assert call_summary({"other": 1}) == ""

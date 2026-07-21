@@ -10,8 +10,9 @@ from typing import Any, Protocol
 from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import Message, ToolCall
+from loopy_code.permissions import PermissionRequest, Permissions
 from loopy_code.stream import Completion, StreamEvent, TextDelta
-from loopy_code.tools.base import ToolError, ToolRegistry
+from loopy_code.tools.base import ToolError, ToolRegistry, call_summary
 
 DEFAULT_MAX_STEPS = 25
 DEFAULT_SYSTEM_PROMPT = """\
@@ -40,6 +41,7 @@ class Agent:
         self,
         client: ModelClient,
         tools: ToolRegistry,
+        permissions: Permissions,
         *,
         on_event: Callable[[AgentEvent], None],
         system_prompt: str = DEFAULT_SYSTEM_PROMPT,
@@ -47,6 +49,7 @@ class Agent:
     ) -> None:
         self.client = client
         self.tools = tools
+        self.permissions = permissions
         self.system_prompt = system_prompt
         self.max_steps = max_steps
         self.history: list[Message] = []
@@ -83,6 +86,11 @@ class Agent:
     def _run_tool(self, call: ToolCall) -> tuple[str, bool]:
         args = json.loads(call.arguments)
         try:
+            tool = self.tools.get(call.name)
+            if tool.needs_permission:
+                request = PermissionRequest(call.name, call_summary(args))
+                if not self.permissions.allows(request):
+                    return "error: the user denied this tool call", True
             return self.tools.execute(call.name, args), False
         except ToolError as exc:
             return f"error: {exc}", True

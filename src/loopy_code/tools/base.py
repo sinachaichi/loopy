@@ -58,6 +58,18 @@ class ToolRegistry:
         return truncate(self.get(name).run(args))
 
 
+# The argument that best describes a call, in order of preference.
+SUMMARY_ARGS = ("command", "path", "pattern")
+
+
+def call_summary(args: Args) -> str:
+    for name in SUMMARY_ARGS:
+        value = args.get(name)
+        if isinstance(value, str):
+            return value
+    return ""
+
+
 def get_str(args: Args, name: str, default: str | None = None) -> str:
     value = args.get(name, default)
     if not isinstance(value, str):
