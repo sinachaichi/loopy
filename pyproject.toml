@@ -11,6 +11,7 @@ authors = [{ name = "Sina Chaichi Maleki" }]
 dependencies = [
     "httpx>=0.27",
     "platformdirs>=4",
+    "rich>=13.7",
     "tomli>=2; python_version < '3.11'",
 ]
 
