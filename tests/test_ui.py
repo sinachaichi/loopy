@@ -7,7 +7,13 @@ from rich.console import Console
 from loopy_code.events import AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import ToolCall
 from loopy_code.permissions import Answer, PermissionRequest
-from loopy_code.ui import Renderer, ask_permission, parse_args, shorten
+from loopy_code.ui import (
+    Renderer,
+    ask_permission,
+    parse_args,
+    render_diff,
+    shorten,
+)
 
 
 def make_console(stdin: str = "") -> tuple[Console, io.StringIO]:
@@ -92,3 +98,29 @@ def test_ask_permission_repeats_on_unclear_reply_and_denies_on_eof() -> None:
     console, out = make_console("maybe\n")
     assert ask_permission(console, PermissionRequest("x", "y")) is Answer.NO
     assert out.getvalue().count("Allow") == 2
+
+
+def test_successful_edit_prints_a_diff() -> None:
+    console, out = make_console()
+    args = '{"path": "a.py", "old_string": "x = 1", "new_string": "x = 2"}'
+    call = ToolCall("1", "edit_file", args)
+    Renderer(console)(ToolFinished(call, "edited a.py (1 replacement)", False))
+    lines = out.getvalue().splitlines()
+    assert lines[0] == "  -> edited a.py (1 replacement)"
+    assert "    -x = 1" in lines
+    assert "    +x = 2" in lines
+
+
+def test_failed_edit_prints_no_diff() -> None:
+    console, out = make_console()
+    args = '{"path": "a.py", "old_string": "x", "new_string": "y"}'
+    call = ToolCall("1", "edit_file", args)
+    Renderer(console)(ToolFinished(call, "error: not found", True))
+    assert out.getvalue() == "  -> error: not found\n"
+
+
+def test_render_diff_colors_lines() -> None:
+    text = render_diff("--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n same")
+    styles = {span.style for span in text.spans}
+    assert {"green", "red", "cyan", "bold"} <= styles
+    assert text.plain.endswith("same")
