@@ -14,6 +14,7 @@ HELP = """\
 Type a request and press Enter. Commands:
   /help    show this help
   /clear   forget the conversation so far
+  /model   show the model, or /model NAME to switch for this session
   /exit    quit (Ctrl+D works too)"""
 
 
@@ -49,7 +50,7 @@ class Repl:
 
     def handle_command(self, line: str) -> bool:
         """Run a slash command. Returns False when the session should end."""
-        name = line.split()[0]
+        name, *args = line.split()
         if name in ("/exit", "/quit"):
             return False
         if name == "/help":
@@ -57,9 +58,20 @@ class Repl:
         elif name == "/clear":
             self.agent.history.clear()
             self.renderer.info("conversation cleared")
+        elif name == "/model":
+            self._model(args)
         else:
             self.renderer.error(f"unknown command {name}, see /help")
         return True
+
+    def _model(self, args: list[str]) -> None:
+        if not args:
+            self.renderer.info(f"model: {self.agent.client.model}")
+        elif len(args) > 1:
+            self.renderer.error("usage: /model NAME")
+        else:
+            self.agent.client.model = args[0]
+            self.renderer.info(f"model set to {args[0]} for this session")
 
     def handle_prompt(self, line: str) -> None:
         try:

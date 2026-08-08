@@ -94,3 +94,13 @@ def test_step_limit_is_reported(root: Path) -> None:
     repl, _, out = make_repl(root, replies, "loop")
     repl.run()
     assert "stopped after 2 steps" in out.getvalue()
+
+
+def test_model_command_shows_and_switches(root: Path) -> None:
+    repl, client, out = make_repl(root, [], "/model", "/model gpt-test", "/model a b")
+    repl.run()
+    assert client.model == "gpt-test"
+    text = out.getvalue()
+    assert "model: fake" in text
+    assert "model set to gpt-test for this session" in text
+    assert "usage: /model NAME" in text
