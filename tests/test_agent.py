@@ -159,3 +159,19 @@ def test_read_only_tools_do_not_ask(root: Path) -> None:
     agent, _, recorder = make_agent(root, replies, permissions=Permissions(fail))
     agent.run("read it")
     assert recorder.tools == [("read_file", "     1\tx")]
+
+
+def test_ctrl_c_drops_the_whole_turn(root: Path) -> None:
+    (root / "a.txt").write_text("x")
+    agent, _, _ = make_agent(root, [text_reply("first answer")])
+    agent.run("first")
+
+    def interrupt(event: AgentEvent) -> None:
+        if isinstance(event, ToolStarted):
+            raise KeyboardInterrupt
+
+    agent.client = ScriptedClient([tool_reply(("read_file", '{"path": "a.txt"}'))])
+    agent._emit = interrupt
+    with pytest.raises(KeyboardInterrupt):
+        agent.run("second")
+    assert [m.role for m in agent.history] == ["user", "assistant"]

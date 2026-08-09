@@ -104,3 +104,17 @@ def test_model_command_shows_and_switches(root: Path) -> None:
     assert "model: fake" in text
     assert "model set to gpt-test for this session" in text
     assert "usage: /model NAME" in text
+
+
+def test_ctrl_c_during_a_request_keeps_the_session(root: Path) -> None:
+    class InterruptedClient(ScriptedClient):
+        def stream(
+            self, messages: Sequence[Message], tools: Sequence[dict[str, Any]]
+        ) -> Iterator[StreamEvent]:
+            raise KeyboardInterrupt
+
+    repl, _, out = make_repl(root, [], "hello", "/exit")
+    repl.agent.client = InterruptedClient([])
+    repl.run()
+    assert "interrupted, the request was dropped" in out.getvalue()
+    assert repl.agent.history == []

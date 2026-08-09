@@ -59,8 +59,18 @@ class Agent:
         """Handle one user request until the model stops calling tools.
 
         A step is one model reply. A model stuck in a loop of tool calls
-        is stopped after max_steps replies.
+        is stopped after max_steps replies. If the run is interrupted with
+        Ctrl+C, the whole turn is dropped from history.
         """
+        start = len(self.history)
+        try:
+            return self._run(prompt)
+        except KeyboardInterrupt:
+            # A tool call without its result would make the next request fail.
+            del self.history[start:]
+            raise
+
+    def _run(self, prompt: str) -> Outcome:
         self.history.append(Message.user(prompt))
         for _ in range(self.max_steps):
             message = self._complete()

@@ -76,6 +76,9 @@ class Repl:
     def handle_prompt(self, line: str) -> None:
         try:
             outcome = self.agent.run(line)
+        except KeyboardInterrupt:
+            self.renderer.info("interrupted, the request was dropped")
+            return
         except LoopyError as exc:
             self.renderer.error(str(exc))
             return
