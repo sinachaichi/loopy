@@ -1,4 +1,5 @@
 import io
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -8,7 +9,7 @@ from rich.console import Console
 
 from loopy_code import __version__, cli
 from loopy_code.config import Prompter, Settings, load_settings, save_settings
-from tests.sse import finish_chunk, sse, text_chunk
+from tests.sse import finish_chunk, sse, text_chunk, tool_chunk
 
 SETTINGS = Settings("test-model", "http://api.test/v1", "k")
 
@@ -121,3 +122,40 @@ def test_version_flag(capsys: pytest.CaptureFixture[str]) -> None:
         cli.build_parser().parse_args(["--version"])
     assert info.value.code == 0
     assert capsys.readouterr().out.strip() == f"loopy {__version__}"
+
+
+def write_call_response(path: str) -> httpx.Response:
+    arguments = json.dumps({"path": path, "content": "x"})
+    chunk = tool_chunk(0, arguments, call_id="c1", name="write_file")
+    return httpx.Response(200, content=sse(chunk, finish_chunk("tool_calls")))
+
+
+def test_yes_flag_skips_permission_prompts(tmp_path: Path) -> None:
+    harness = Harness(tmp_path, [write_call_response("out.txt"), ok_response("done")])
+    save_settings(harness.config_path, SETTINGS)
+    assert harness.run("-p", "write it", "--yes") == 0
+    assert (harness.cwd / "out.txt").read_text() == "x"
+
+
+def test_max_steps_flag_limits_the_run(tmp_path: Path) -> None:
+    harness = Harness(tmp_path, [write_call_response("a.txt")])
+    save_settings(harness.config_path, SETTINGS)
+    assert harness.run("-p", "go", "-y", "--max-steps", "1") == 1
+    assert "stopped after 1 steps" in harness.out.getvalue()
+
+
+def test_repl_warns_when_yes_is_on(tmp_path: Path) -> None:
+    harness = Harness(tmp_path, [])
+    save_settings(harness.config_path, SETTINGS)
+    lines = ["/exit"]
+    assert harness.run("--yes", make_reader=lambda: lambda: lines.pop(0)) == 0
+    assert "--yes is on" in harness.out.getvalue()
+
+
+@pytest.mark.parametrize("value", ["0", "abc"])
+def test_max_steps_must_be_a_positive_number(
+    value: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["--max-steps", value])
+    assert "--max-steps" in capsys.readouterr().err

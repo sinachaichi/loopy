@@ -11,7 +11,7 @@ import httpx
 from rich.console import Console
 
 from loopy_code import __version__
-from loopy_code.agent import Agent, Outcome
+from loopy_code.agent import DEFAULT_MAX_STEPS, Agent, Outcome
 from loopy_code.client import ChatClient
 from loopy_code.config import (
     Prompter,
@@ -30,6 +30,16 @@ from loopy_code.ui import Renderer, ask_permission
 HTTP_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 
 
+def positive_int(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a number: {value}") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return number
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="loopy",
@@ -42,6 +52,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="config: set the model, base URL and API key",
     )
     parser.add_argument("-p", "--prompt", help="run one request and exit")
+    parser.add_argument(
+        "-y",
+        "--yes",
+        action="store_true",
+        help="run tools that write files or run commands without asking",
+    )
+    parser.add_argument(
+        "--max-steps",
+        type=positive_int,
+        default=DEFAULT_MAX_STEPS,
+        help=f"model replies allowed per request (default {DEFAULT_MAX_STEPS})",
+    )
     parser.add_argument("--version", action="version", version=f"loopy {__version__}")
     return parser
 
@@ -90,14 +112,19 @@ def run(
     agent = Agent(
         ChatClient(settings, http),
         default_tools(root),
-        Permissions(lambda request: ask_permission(console, request)),
+        Permissions(
+            lambda request: ask_permission(console, request),
+            auto_approve=args.yes,
+        ),
         on_event=renderer,
+        max_steps=args.max_steps,
     )
     if args.prompt is not None:
         return run_once(agent, renderer, args.prompt)
-    renderer.info(
-        f"loopy {__version__} in {root} using {settings.model}. /help for help."
-    )
+    renderer.info(f"loopy {__version__} in {root} using {settings.model}")
+    if args.yes:
+        renderer.info("--yes is on: tools run without asking")
+    renderer.info("/help for commands, Ctrl+D to quit")
     # The prompt session is only made here, one-shot mode needs no terminal.
     Repl(agent, renderer, make_reader()).run()
     return 0
