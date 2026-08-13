@@ -55,7 +55,11 @@ def parse_stream(lines: Iterable[str]) -> Iterator[StreamEvent]:
             raise APIError(
                 f"server sent invalid JSON in the stream: {data[:80]}"
             ) from exc
-        choice = chunk["choices"][0]
+        choices = chunk.get("choices") if isinstance(chunk, dict) else None
+        if not choices:
+            # Usage reports and some proxies' first chunk have no choices.
+            continue
+        choice = choices[0]
         delta = choice.get("delta") or {}
         content = delta.get("content")
         if content:
