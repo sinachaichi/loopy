@@ -53,3 +53,17 @@ def test_missing_tool_call_id_gets_a_generated_one() -> None:
     final = list(parse_stream(lines(body)))[-1]
     assert isinstance(final, Completion)
     assert final.message.tool_calls[0].id == "call_0"
+
+
+def test_chunks_without_choices_are_skipped() -> None:
+    body = sse(
+        {"choices": [], "prompt_filter_results": []},
+        text_chunk("hi"),
+        {"choices": [], "usage": {"prompt_tokens": 5, "completion_tokens": 1}},
+        {"id": "x"},
+    )
+    events = list(parse_stream(lines(body)))
+    assert events[0] == TextDelta("hi")
+    final = events[-1]
+    assert isinstance(final, Completion)
+    assert final.message.content == "hi"
