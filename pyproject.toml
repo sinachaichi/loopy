@@ -6,6 +6,7 @@ build-backend = "hatchling.build"
 name = "loopy-code"
 dynamic = ["version"]
 description = "A small coding agent for the terminal that talks to any OpenAI-compatible API"
+readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "Sina Chaichi Maleki" }]
 dependencies = [
