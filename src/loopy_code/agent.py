@@ -15,10 +15,6 @@ from loopy_code.stream import Completion, StreamEvent, TextDelta
 from loopy_code.tools.base import ToolError, ToolRegistry, call_summary
 
 DEFAULT_MAX_STEPS = 25
-DEFAULT_SYSTEM_PROMPT = """\
-You are loopy, a coding agent that works in the user's project directory.
-Use the tools to look at files before you change them. Prefer edit_file
-for small changes. Keep answers short and say what you changed."""
 
 
 class Outcome(enum.Enum):
@@ -43,8 +39,8 @@ class Agent:
         tools: ToolRegistry,
         permissions: Permissions,
         *,
+        system_prompt: str,
         on_event: Callable[[AgentEvent], None],
-        system_prompt: str = DEFAULT_SYSTEM_PROMPT,
         max_steps: int = DEFAULT_MAX_STEPS,
     ) -> None:
         self.client = client

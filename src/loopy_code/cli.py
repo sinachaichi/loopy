@@ -22,6 +22,7 @@ from loopy_code.config import (
 )
 from loopy_code.errors import LoopyError
 from loopy_code.permissions import Permissions
+from loopy_code.prompt import INSTRUCTIONS_FILE, build_system_prompt
 from loopy_code.repl import Repl, prompt_reader
 from loopy_code.tools import default_tools
 from loopy_code.ui import Renderer, ask_permission
@@ -116,12 +117,15 @@ def run(
             lambda request: ask_permission(console, request),
             auto_approve=args.yes,
         ),
+        system_prompt=build_system_prompt(root),
         on_event=renderer,
         max_steps=args.max_steps,
     )
     if args.prompt is not None:
         return run_once(agent, renderer, args.prompt)
     renderer.info(f"loopy {__version__} in {root} using {settings.model}")
+    if (root / INSTRUCTIONS_FILE).is_file():
+        renderer.info(f"using instructions from {INSTRUCTIONS_FILE}")
     if args.yes:
         renderer.info("--yes is on: tools run without asking")
     renderer.info("/help for commands, Ctrl+D to quit")
