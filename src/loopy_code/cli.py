@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import platform
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
@@ -117,7 +118,7 @@ def run(
             lambda request: ask_permission(console, request),
             auto_approve=args.yes,
         ),
-        system_prompt=build_system_prompt(root),
+        system_prompt=build_system_prompt(root, platform.system()),
         on_event=renderer,
         max_steps=args.max_steps,
     )

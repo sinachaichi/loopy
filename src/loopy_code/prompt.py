@@ -22,12 +22,14 @@ def read_instructions(root: Path) -> str | None:
     return text[:MAX_INSTRUCTIONS] or None
 
 
-def build_system_prompt(root: Path) -> str:
+def build_system_prompt(root: Path, os_name: str) -> str:
+    # Without this, models guess paths and use shell syntax for the wrong OS.
+    prompt = f"{BASE_PROMPT}\n\nWorking directory: {root}\nOperating system: {os_name}"
     instructions = read_instructions(root)
     if instructions is None:
-        return BASE_PROMPT
+        return prompt
     return (
-        f"{BASE_PROMPT}\n\n"
+        f"{prompt}\n\n"
         f"The project has a {INSTRUCTIONS_FILE} file with instructions from "
         f"the user. Follow them.\n\n{instructions}"
     )

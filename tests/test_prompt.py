@@ -8,14 +8,18 @@ from loopy_code.prompt import (
 )
 
 
-def test_without_loopy_md_the_base_prompt_is_used(root: Path) -> None:
-    assert build_system_prompt(root) == BASE_PROMPT
+def test_without_loopy_md_the_base_prompt_and_context_are_used(root: Path) -> None:
+    prompt = build_system_prompt(root, "Linux")
+    assert prompt == (
+        f"{BASE_PROMPT}\n\nWorking directory: {root}\nOperating system: Linux"
+    )
 
 
 def test_loopy_md_is_appended(root: Path) -> None:
     (root / "LOOPY.md").write_text("# Rules\n\nRun pytest after changes.\n")
-    prompt = build_system_prompt(root)
+    prompt = build_system_prompt(root, "Darwin")
     assert prompt.startswith(BASE_PROMPT)
+    assert "Operating system: Darwin" in prompt
     assert prompt.endswith("# Rules\n\nRun pytest after changes.")
 
 
