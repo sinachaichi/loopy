@@ -47,6 +47,7 @@ def make_agent(
         client,
         registry,
         permissions or Permissions(allow_all),
+        system_prompt="test prompt",
         on_event=recorder,
         max_steps=max_steps,
     )

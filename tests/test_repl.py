@@ -42,6 +42,7 @@ def make_repl(
         client,
         ToolRegistry([read_file_tool(root)]),
         Permissions(lambda request: Answer.YES),
+        system_prompt="test prompt",
         on_event=renderer,
         max_steps=2,
     )

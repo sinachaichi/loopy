@@ -159,3 +159,32 @@ def test_max_steps_must_be_a_positive_number(
     with pytest.raises(SystemExit):
         cli.build_parser().parse_args(["--max-steps", value])
     assert "--max-steps" in capsys.readouterr().err
+
+
+def test_loopy_md_goes_into_the_system_prompt(tmp_path: Path) -> None:
+    seen: list[dict[str, object]] = []
+    harness = Harness(tmp_path, [])
+    save_settings(harness.config_path, SETTINGS)
+    (harness.cwd / "LOOPY.md").write_text("Use tabs.")
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return ok_response("ok")
+
+    harness.responses = []
+    transport = httpx.MockTransport(reply)
+    lines = ["hi", "/exit"]
+    cli.run(
+        [],
+        env={},
+        config_path=harness.config_path,
+        prompter=harness.prompter,
+        console=Console(file=harness.out, width=120, color_system=None),
+        cwd=harness.cwd,
+        http=httpx.Client(transport=transport),
+        make_reader=lambda: lambda: lines.pop(0),
+    )
+    messages = seen[0]["messages"]
+    assert isinstance(messages, list)
+    assert "Use tabs." in messages[0]["content"]
+    assert "using instructions from LOOPY.md" in harness.out.getvalue()
