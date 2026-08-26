@@ -23,14 +23,18 @@ class CommandResult:
     timed_out: bool
 
 
-def shell_args(command: str) -> list[str]:
+def shell_args(command: str, windows: bool) -> str | list[str]:
+    if windows:
+        # A string, not a list: list2cmdline would escape quotes in a way
+        # cmd does not understand. /s strips only the outer quotes.
+        return f'cmd.exe /d /s /c "{command}"'
     return ["/bin/sh", "-c", command]
 
 
 def run_shell(command: str, cwd: Path, timeout: float) -> CommandResult:
     """Run `command`, killing it and its children on timeout or Ctrl+C."""
     process = subprocess.Popen(
-        shell_args(command),
+        shell_args(command, windows=sys.platform == "win32"),
         cwd=cwd,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
@@ -53,7 +57,13 @@ def run_shell(command: str, cwd: Path, timeout: float) -> CommandResult:
 
 def _kill(process: subprocess.Popen[bytes]) -> None:
     if sys.platform == "win32":
-        process.kill()
+        # kill() would only stop cmd.exe and leave its children running.
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
         return
     # The group can already be gone if the command exited on its own.
     with contextlib.suppress(ProcessLookupError):

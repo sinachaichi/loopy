@@ -6,7 +6,20 @@ from typing import Any
 import pytest
 
 from loopy_code.tools.base import ToolError
-from loopy_code.tools.shell import run_command_tool, run_shell
+from loopy_code.tools.shell import run_command_tool, run_shell, shell_args
+
+
+def test_shell_args_per_platform() -> None:
+    assert shell_args("ls -la", windows=False) == ["/bin/sh", "-c", "ls -la"]
+    command = 'echo "a b" && dir'
+    assert shell_args(command, windows=True) == 'cmd.exe /d /s /c "echo "a b" && dir"'
+
+
+def test_echo_works_on_every_platform(root: Path) -> None:
+    assert run_command_tool(root).run({"command": "echo hello"}).splitlines() == [
+        "exit code 0",
+        "hello",
+    ]
 
 
 def test_runs_in_the_project_root(root: Path) -> None:
