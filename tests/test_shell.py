@@ -1,4 +1,5 @@
 import subprocess
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -6,9 +7,27 @@ from typing import Any
 import pytest
 
 from loopy_code.tools.base import ToolError
-from loopy_code.tools.shell import run_command_tool, run_shell
+from loopy_code.tools.shell import run_command_tool, run_shell, shell_args
+
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="uses POSIX shell syntax and tools"
+)
 
 
+def test_shell_args_per_platform() -> None:
+    assert shell_args("ls -la", windows=False) == ["/bin/sh", "-c", "ls -la"]
+    command = 'echo "a b" && dir'
+    assert shell_args(command, windows=True) == 'cmd.exe /d /s /c "echo "a b" && dir"'
+
+
+def test_echo_works_on_every_platform(root: Path) -> None:
+    assert run_command_tool(root).run({"command": "echo hello"}).splitlines() == [
+        "exit code 0",
+        "hello",
+    ]
+
+
+@posix_only
 def test_runs_in_the_project_root(root: Path) -> None:
     (root / "marker.txt").write_text("")
     tool = run_command_tool(root)
@@ -17,11 +36,13 @@ def test_runs_in_the_project_root(root: Path) -> None:
     assert output.splitlines() == ["exit code 0", "marker.txt"]
 
 
+@posix_only
 def test_reports_exit_code_and_stderr(root: Path) -> None:
     output = run_command_tool(root).run({"command": "echo oops >&2; exit 3"})
     assert output.splitlines() == ["exit code 3", "oops"]
 
 
+@posix_only
 def test_timeout_kills_the_command(root: Path) -> None:
     started = time.monotonic()
     result = run_shell("echo start; sleep 10", root, timeout=0.5)
@@ -31,6 +52,7 @@ def test_timeout_kills_the_command(root: Path) -> None:
     assert result.output.strip() == "start"
 
 
+@posix_only
 def test_timeout_is_a_tool_error(root: Path) -> None:
     with pytest.raises(ToolError, match="timed out after 1s"):
         run_command_tool(root).run({"command": "sleep 5", "timeout": 1})
@@ -52,6 +74,7 @@ def test_ctrl_c_kills_the_command_and_propagates(
         run_shell("sleep 10", root, timeout=30)
 
 
+@posix_only
 def test_invalid_utf8_output_is_replaced(root: Path) -> None:
     result = run_shell(r"printf '\377ok'", root, timeout=10)
     assert result.output == "�ok"
