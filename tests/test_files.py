@@ -70,6 +70,18 @@ def test_write_overwrites_and_keeps_newlines_as_given(root: Path) -> None:
     assert (root / "a.txt").read_bytes() == b"x\r\ny"
 
 
+def test_write_through_a_symlink_to_outside_is_refused(root: Path) -> None:
+    outside = root.parent / "outside"
+    outside.mkdir()
+    try:
+        (root / "link").symlink_to(outside, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"cannot create symlinks here: {exc}")
+    with pytest.raises(ToolError, match="outside"):
+        write_file_tool(root).run({"path": "link/new.txt", "content": "x"})
+    assert not (outside / "new.txt").exists()
+
+
 def test_write_refuses_directories_and_escapes(root: Path) -> None:
     (root / "sub").mkdir()
     tool = write_file_tool(root)

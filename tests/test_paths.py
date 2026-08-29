@@ -67,7 +67,6 @@ def test_symlink_to_a_folder_inside_is_allowed(root: Path) -> None:
     assert resolve_inside(root, "alias/a.txt").read_text() == "x"
 
 
-@pytest.mark.xfail(strict=True, reason="symlinks are not resolved yet")
 def test_symlinked_folder_pointing_outside_is_rejected(
     root: Path, outside: Path
 ) -> None:
@@ -76,7 +75,6 @@ def test_symlinked_folder_pointing_outside_is_rejected(
         resolve_inside(root, "link/secret.txt")
 
 
-@pytest.mark.xfail(strict=True, reason="symlinks are not resolved yet")
 def test_symlinked_file_pointing_outside_is_rejected(root: Path, outside: Path) -> None:
     make_symlink(root / "secret.txt", outside / "secret.txt")
     with pytest.raises(ToolError, match="outside"):
