@@ -42,7 +42,9 @@ def glob_tool(root: Path) -> Tool:
         pattern = get_str(args, "pattern")
         base = resolve_inside(root, get_str(args, "path", "."))
         pure = PurePath(pattern)
-        if not pattern or pure.is_absolute() or ".." in pure.parts:
+        # anchor, not is_absolute(): on Windows "/etc/*" has no drive and is
+        # not absolute, but glob still refuses it.
+        if not pattern or pure.anchor or ".." in pure.parts:
             raise ToolError("pattern must be relative and must not contain '..'")
         if not base.is_dir():
             raise ToolError(f"{display_path(root, base)} is not a directory")
