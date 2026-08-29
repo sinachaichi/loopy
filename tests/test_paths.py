@@ -42,3 +42,42 @@ def test_empty_path_is_rejected(root: Path) -> None:
 def test_display_path(root: Path) -> None:
     assert display_path(root, root / "src" / "a.py") == "src/a.py"
     assert display_path(root, root) == "."
+
+
+def make_symlink(link: Path, target: Path) -> None:
+    try:
+        link.symlink_to(target, target_is_directory=target.is_dir())
+    except OSError as exc:
+        # Windows needs developer mode or admin rights for symlinks.
+        pytest.skip(f"cannot create symlinks here: {exc}")
+
+
+@pytest.fixture
+def outside(root: Path) -> Path:
+    folder = root.parent / "outside"
+    folder.mkdir()
+    (folder / "secret.txt").write_text("secret")
+    return folder
+
+
+def test_symlink_to_a_folder_inside_is_allowed(root: Path) -> None:
+    (root / "real").mkdir()
+    (root / "real" / "a.txt").write_text("x")
+    make_symlink(root / "alias", root / "real")
+    assert resolve_inside(root, "alias/a.txt").read_text() == "x"
+
+
+@pytest.mark.xfail(strict=True, reason="symlinks are not resolved yet")
+def test_symlinked_folder_pointing_outside_is_rejected(
+    root: Path, outside: Path
+) -> None:
+    make_symlink(root / "link", outside)
+    with pytest.raises(ToolError, match="outside"):
+        resolve_inside(root, "link/secret.txt")
+
+
+@pytest.mark.xfail(strict=True, reason="symlinks are not resolved yet")
+def test_symlinked_file_pointing_outside_is_rejected(root: Path, outside: Path) -> None:
+    make_symlink(root / "secret.txt", outside / "secret.txt")
+    with pytest.raises(ToolError, match="outside"):
+        resolve_inside(root, "secret.txt")
