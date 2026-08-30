@@ -131,6 +131,10 @@ def grep_tool(root: Path) -> Tool:
 
 
 def _grep_file(root: Path, path: Path, regex: re.Pattern[str]) -> list[str]:
+    # os.walk does not follow folder links, but file links are listed.
+    real = path.resolve()
+    if real != root and root not in real.parents:
+        return []
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError:

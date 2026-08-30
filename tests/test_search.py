@@ -76,6 +76,17 @@ def test_grep_single_file_and_ignored_dirs(root: Path) -> None:
     assert grep_tool(root).run({"pattern": "hit", "path": "a.py"}) == "a.py:1: hit"
 
 
+def test_grep_skips_file_links_to_outside(root: Path) -> None:
+    secret = root.parent / "secret.txt"
+    secret.write_text("password=hunter2\n")
+    make_tree(root, {"a.txt": "password=dev\n"})
+    try:
+        (root / "link.txt").symlink_to(secret)
+    except OSError as exc:
+        pytest.skip(f"cannot create symlinks here: {exc}")
+    assert grep_tool(root).run({"pattern": "password"}) == "a.txt:1: password=dev"
+
+
 def test_grep_no_matches(root: Path) -> None:
     make_tree(root, {"a.py": "x\n"})
     assert grep_tool(root).run({"pattern": "zzz"}) == "no matches"
