@@ -9,6 +9,7 @@ from loopy_code.permissions import Answer, PermissionRequest, Permissions
 from loopy_code.stream import StreamEvent, TextDelta
 from loopy_code.tools.base import ToolRegistry
 from loopy_code.tools.files import read_file_tool, write_file_tool
+from loopy_code.tools.shell import run_command_tool
 from tests.fakes import ScriptedClient, text_reply, tool_reply
 
 
@@ -118,6 +119,23 @@ def test_stops_after_max_steps(root: Path) -> None:
     assert len(recorder.tools) == 2
     # The last tool result is in history, so the user can ask to go on.
     assert agent.history[-1].role == "tool"
+
+
+def test_failed_command_is_reported_as_an_error(root: Path) -> None:
+    replies = [tool_reply(("run_command", '{"command": "exit 2"}')), text_reply("ok")]
+    client = ScriptedClient(replies)
+    recorder = Recorder()
+    agent = Agent(
+        client,
+        ToolRegistry([run_command_tool(root)]),
+        Permissions(allow_all),
+        system_prompt="test prompt",
+        on_event=recorder,
+    )
+    agent.run("go")
+    finished = [e for e in recorder.events if isinstance(e, ToolFinished)]
+    assert finished[0].is_error
+    assert finished[0].output == "exit code 2"
 
 
 def test_events_come_in_order(root: Path) -> None:

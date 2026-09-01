@@ -16,11 +16,18 @@ class ToolError(Exception):
 
 
 @dataclass(frozen=True)
+class ToolResult:
+    output: str
+    # True when the tool ran but failed, like a command with exit code 1.
+    is_error: bool = False
+
+
+@dataclass(frozen=True)
 class Tool:
     name: str
     description: str
     parameters: dict[str, Any]
-    run: Callable[[Args], str]
+    run: Callable[[Args], ToolResult]
     needs_permission: bool = False
 
     def schema(self) -> dict[str, Any]:
@@ -54,8 +61,9 @@ class ToolRegistry:
     def schemas(self) -> list[dict[str, Any]]:
         return [tool.schema() for tool in self._tools.values()]
 
-    def execute(self, name: str, args: Args) -> str:
-        return truncate(self.get(name).run(args))
+    def execute(self, name: str, args: Args) -> ToolResult:
+        result = self.get(name).run(args)
+        return ToolResult(truncate(result.output), result.is_error)
 
 
 # The argument that best describes a call, in order of preference.

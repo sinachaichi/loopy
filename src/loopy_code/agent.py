@@ -97,6 +97,7 @@ class Agent:
                 request = PermissionRequest(call.name, call_summary(args))
                 if not self.permissions.allows(request):
                     return "error: the user denied this tool call", True
-            return self.tools.execute(call.name, args), False
+            result = self.tools.execute(call.name, args)
+            return result.output, result.is_error
         except ToolError as exc:
             return f"error: {exc}", True

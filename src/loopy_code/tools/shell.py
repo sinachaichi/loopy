@@ -10,7 +10,14 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from loopy_code.tools.base import Args, Tool, ToolError, get_int, get_str
+from loopy_code.tools.base import (
+    Args,
+    Tool,
+    ToolError,
+    ToolResult,
+    get_int,
+    get_str,
+)
 
 DEFAULT_TIMEOUT = 60
 MAX_TIMEOUT = 600
@@ -75,15 +82,17 @@ def _decode(raw: bytes) -> str:
 
 
 def run_command_tool(root: Path) -> Tool:
-    def run(args: Args) -> str:
+    def run(args: Args) -> ToolResult:
         command = get_str(args, "command")
         timeout = get_int(args, "timeout", DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT
         if not 1 <= timeout <= MAX_TIMEOUT:
             raise ToolError(f"timeout must be between 1 and {MAX_TIMEOUT} seconds")
         result = run_shell(command, root, timeout)
         if result.timed_out:
-            raise ToolError(f"timed out after {timeout}s\n{result.output}".rstrip())
-        return f"exit code {result.exit_code}\n{result.output}".rstrip()
+            output = f"timed out after {timeout}s\n{result.output}"
+            return ToolResult(output.rstrip(), is_error=True)
+        output = f"exit code {result.exit_code}\n{result.output}"
+        return ToolResult(output.rstrip(), is_error=result.exit_code != 0)
 
     return Tool(
         name="run_command",
