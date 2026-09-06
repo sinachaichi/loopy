@@ -12,7 +12,7 @@ from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStart
 from loopy_code.messages import Message, ToolCall
 from loopy_code.permissions import PermissionRequest, Permissions
 from loopy_code.stream import Completion, StreamEvent, TextDelta
-from loopy_code.tools.base import ToolError, ToolRegistry, call_summary
+from loopy_code.tools.base import ToolError, ToolRegistry, ToolResult, call_summary
 
 DEFAULT_MAX_STEPS = 25
 
@@ -75,9 +75,9 @@ class Agent:
                 return Outcome.DONE
             for call in message.tool_calls:
                 self._emit(ToolStarted(call))
-                output, is_error = self._run_tool(call)
-                self._emit(ToolFinished(call, output, is_error))
-                self.history.append(Message.tool_result(call.id, output))
+                result = self._run_tool(call)
+                self._emit(ToolFinished(call, result))
+                self.history.append(Message.tool_result(call.id, result.output))
         return Outcome.STEP_LIMIT
 
     def _complete(self) -> Message:
@@ -89,15 +89,19 @@ class Agent:
                 return event.message
         raise APIError("the response ended without a final message")
 
-    def _run_tool(self, call: ToolCall) -> tuple[str, bool]:
+    def _run_tool(self, call: ToolCall) -> ToolResult:
         args = json.loads(call.arguments)
         try:
             tool = self.tools.get(call.name)
             if tool.needs_permission:
                 request = PermissionRequest(call.name, call_summary(args))
                 if not self.permissions.allows(request):
-                    return "error: the user denied this tool call", True
-            result = self.tools.execute(call.name, args)
-            return result.output, result.is_error
+                    return failure("the user denied this tool call")
+            return self.tools.execute(call.name, args)
         except ToolError as exc:
-            return f"error: {exc}", True
+            return failure(str(exc))
+
+
+def failure(message: str) -> ToolResult:
+    """The one place that decides how a failed call looks to the model."""
+    return ToolResult(f"error: {message}", is_error=True)

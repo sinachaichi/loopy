@@ -65,7 +65,7 @@ class Renderer:
             )
         elif isinstance(event, ToolFinished):
             self.console.print(self._result_line(event))
-            if event.call.name == "edit_file" and not event.is_error:
+            if event.call.name == "edit_file" and not event.result.is_error:
                 self._print_edit_diff(event.call)
 
     def end_text(self) -> None:
@@ -83,10 +83,10 @@ class Renderer:
         self.console.print(Text(f"error: {message}", style="bold red"))
 
     def _result_line(self, event: ToolFinished) -> Text:
-        lines = event.output.splitlines() or [""]
+        lines = event.result.output.splitlines() or [""]
         first = shorten(lines[0])
         more = f" (+{len(lines) - 1} lines)" if len(lines) > 1 else ""
-        style = "red" if event.is_error else "dim"
+        style = "red" if event.result.is_error else "dim"
         return Text(f"  -> {first}{more}", style=style)
 
     def _print_edit_diff(self, call: ToolCall) -> None:

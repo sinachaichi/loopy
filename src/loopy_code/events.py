@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from loopy_code.messages import ToolCall
+from loopy_code.tools.base import ToolResult
 
 
 @dataclass(frozen=True)
@@ -20,8 +21,7 @@ class ToolStarted:
 @dataclass(frozen=True)
 class ToolFinished:
     call: ToolCall
-    output: str
-    is_error: bool
+    result: ToolResult
 
 
 AgentEvent = AssistantText | ToolStarted | ToolFinished
