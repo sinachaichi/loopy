@@ -8,7 +8,14 @@ import re
 from collections.abc import Iterator
 from pathlib import Path, PurePath
 
-from loopy_code.tools.base import Args, Tool, ToolError, get_bool, get_str
+from loopy_code.tools.base import (
+    Args,
+    Tool,
+    ToolError,
+    ToolResult,
+    get_bool,
+    get_str,
+)
 from loopy_code.tools.paths import display_path, resolve_inside
 
 MAX_GLOB_RESULTS = 200
@@ -38,7 +45,7 @@ def is_ignored(root: Path, path: Path) -> bool:
 
 
 def glob_tool(root: Path) -> Tool:
-    def run(args: Args) -> str:
+    def run(args: Args) -> ToolResult:
         pattern = get_str(args, "pattern")
         base = resolve_inside(root, get_str(args, "path", "."))
         pure = PurePath(pattern)
@@ -54,11 +61,11 @@ def glob_tool(root: Path) -> Tool:
             if path.is_file() and not is_ignored(root, path)
         )
         if not matches:
-            return "no files found"
+            return ToolResult("no files found")
         if len(matches) > MAX_GLOB_RESULTS:
             hidden = len(matches) - MAX_GLOB_RESULTS
             matches = [*matches[:MAX_GLOB_RESULTS], f"... {hidden} more files"]
-        return "\n".join(matches)
+        return ToolResult("\n".join(matches))
 
     return Tool(
         name="glob",
@@ -88,7 +95,7 @@ def iter_files(root: Path, base: Path) -> Iterator[Path]:
 
 
 def grep_tool(root: Path) -> Tool:
-    def run(args: Args) -> str:
+    def run(args: Args) -> ToolResult:
         flags = re.IGNORECASE if get_bool(args, "ignore_case") else 0
         try:
             regex = re.compile(get_str(args, "pattern"), flags)
@@ -107,7 +114,7 @@ def grep_tool(root: Path) -> Tool:
                 matches = matches[:MAX_GREP_MATCHES]
                 matches.append(f"stopped after {MAX_GREP_MATCHES} matches")
                 break
-        return "\n".join(matches) if matches else "no matches"
+        return ToolResult("\n".join(matches) if matches else "no matches")
 
     return Tool(
         name="grep",

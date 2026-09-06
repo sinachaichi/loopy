@@ -7,6 +7,7 @@ from loopy_code.tools.base import (
     Tool,
     ToolError,
     ToolRegistry,
+    ToolResult,
     call_summary,
     get_bool,
     get_int,
@@ -14,8 +15,8 @@ from loopy_code.tools.base import (
 )
 
 
-def echo(args: Args) -> str:
-    return get_str(args, "text")
+def echo(args: Args) -> ToolResult:
+    return ToolResult(get_str(args, "text"))
 
 
 ECHO = Tool(
@@ -40,7 +41,7 @@ def test_schema_uses_openai_function_format() -> None:
 def test_registry_executes_by_name() -> None:
     registry = ToolRegistry([ECHO])
     assert registry.names() == ["echo"]
-    assert registry.execute("echo", {"text": "hi"}) == "hi"
+    assert registry.execute("echo", {"text": "hi"}) == ToolResult("hi")
     assert registry.schemas() == [ECHO.schema()]
 
 
@@ -83,9 +84,9 @@ def test_get_bool() -> None:
 
 
 def test_execute_truncates_long_output() -> None:
-    output = ToolRegistry([ECHO]).execute("echo", {"text": "x" * 50_000})
-    assert len(output) < 21_000
-    assert "characters cut" in output
+    result = ToolRegistry([ECHO]).execute("echo", {"text": "x" * 50_000})
+    assert len(result.output) < 21_000
+    assert "characters cut" in result.output
 
 
 def test_call_summary_prefers_command_then_path() -> None:

@@ -7,6 +7,7 @@ from rich.console import Console
 from loopy_code.events import AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import ToolCall
 from loopy_code.permissions import Answer, PermissionRequest
+from loopy_code.tools.base import ToolResult
 from loopy_code.ui import (
     Renderer,
     ask_permission,
@@ -57,8 +58,8 @@ def test_model_text_with_brackets_is_not_markup() -> None:
 def test_tool_result_shows_first_line_and_count() -> None:
     console, out = make_console()
     render = Renderer(console)
-    render(ToolFinished(CALL, "one\ntwo\nthree", is_error=False))
-    render(ToolFinished(CALL, "", is_error=True))
+    render(ToolFinished(CALL, ToolResult("one\ntwo\nthree")))
+    render(ToolFinished(CALL, ToolResult("", is_error=True)))
     assert out.getvalue() == "  -> one (+2 lines)\n  -> \n"
 
 
@@ -104,7 +105,7 @@ def test_successful_edit_prints_a_diff() -> None:
     console, out = make_console()
     args = '{"path": "a.py", "old_string": "x = 1", "new_string": "x = 2"}'
     call = ToolCall("1", "edit_file", args)
-    Renderer(console)(ToolFinished(call, "edited a.py (1 replacement)", False))
+    Renderer(console)(ToolFinished(call, ToolResult("edited a.py (1 replacement)")))
     lines = out.getvalue().splitlines()
     assert lines[0] == "  -> edited a.py (1 replacement)"
     assert "    -x = 1" in lines
@@ -115,7 +116,7 @@ def test_failed_edit_prints_no_diff() -> None:
     console, out = make_console()
     args = '{"path": "a.py", "old_string": "x", "new_string": "y"}'
     call = ToolCall("1", "edit_file", args)
-    Renderer(console)(ToolFinished(call, "error: not found", True))
+    Renderer(console)(ToolFinished(call, ToolResult("error: not found", True)))
     assert out.getvalue() == "  -> error: not found\n"
 
 

@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from loopy_code.tools.base import Args, Tool, ToolError, get_bool, get_int, get_str
+from loopy_code.tools.base import (
+    Args,
+    Tool,
+    ToolError,
+    ToolResult,
+    get_bool,
+    get_int,
+    get_str,
+)
 from loopy_code.tools.paths import display_path, resolve_inside
 
 DEFAULT_READ_LIMIT = 2000
@@ -24,7 +32,7 @@ def read_text(path: Path, shown: str) -> str:
 
 
 def read_file_tool(root: Path) -> Tool:
-    def run(args: Args) -> str:
+    def run(args: Args) -> ToolResult:
         shown = get_str(args, "path")
         path = resolve_inside(root, shown)
         offset = get_int(args, "offset", 1) or 1
@@ -33,13 +41,13 @@ def read_file_tool(root: Path) -> Tool:
             raise ToolError("offset and limit must be at least 1")
         lines = read_text(path, shown).splitlines()
         if not lines:
-            return f"{display_path(root, path)} is empty"
+            return ToolResult(f"{display_path(root, path)} is empty")
         selected = lines[offset - 1 : offset - 1 + limit]
         numbered = [f"{offset + i:>6}\t{line}" for i, line in enumerate(selected)]
         rest = len(lines) - (offset - 1 + len(selected))
         if rest > 0:
             numbered.append(f"... {rest} more lines, use offset to read on")
-        return "\n".join(numbered)
+        return ToolResult("\n".join(numbered))
 
     return Tool(
         name="read_file",
@@ -76,7 +84,7 @@ def write_text(path: Path, content: str) -> None:
 
 
 def write_file_tool(root: Path) -> Tool:
-    def run(args: Args) -> str:
+    def run(args: Args) -> ToolResult:
         shown = get_str(args, "path")
         content = get_str(args, "content")
         path = resolve_inside(root, shown)
@@ -86,7 +94,7 @@ def write_file_tool(root: Path) -> Tool:
         write_text(path, content)
         verb = "overwrote" if existed else "created"
         lines = len(content.splitlines())
-        return f"{verb} {display_path(root, path)} ({lines} lines)"
+        return ToolResult(f"{verb} {display_path(root, path)} ({lines} lines)")
 
     return Tool(
         name="write_file",
@@ -109,7 +117,7 @@ def write_file_tool(root: Path) -> Tool:
 
 
 def edit_file_tool(root: Path) -> Tool:
-    def run(args: Args) -> str:
+    def run(args: Args) -> ToolResult:
         shown = get_str(args, "path")
         old = get_str(args, "old_string")
         new = get_str(args, "new_string")
@@ -130,7 +138,7 @@ def edit_file_tool(root: Path) -> Tool:
             )
         write_text(path, content.replace(old, new))
         noun = "replacement" if count == 1 else "replacements"
-        return f"edited {display_path(root, path)} ({count} {noun})"
+        return ToolResult(f"edited {display_path(root, path)} ({count} {noun})")
 
     return Tool(
         name="edit_file",
@@ -161,7 +169,7 @@ MAX_LIST_ENTRIES = 500
 
 
 def list_dir_tool(root: Path) -> Tool:
-    def run(args: Args) -> str:
+    def run(args: Args) -> ToolResult:
         shown = get_str(args, "path", ".")
         path = resolve_inside(root, shown)
         if not path.is_dir():
@@ -169,11 +177,11 @@ def list_dir_tool(root: Path) -> Tool:
         entries = sorted(path.iterdir(), key=lambda entry: entry.name)
         names = [entry.name + ("/" if entry.is_dir() else "") for entry in entries]
         if not names:
-            return f"{display_path(root, path)} is empty"
+            return ToolResult(f"{display_path(root, path)} is empty")
         if len(names) > MAX_LIST_ENTRIES:
             hidden = len(names) - MAX_LIST_ENTRIES
             names = [*names[:MAX_LIST_ENTRIES], f"... {hidden} more entries"]
-        return "\n".join(names)
+        return ToolResult("\n".join(names))
 
     return Tool(
         name="list_dir",

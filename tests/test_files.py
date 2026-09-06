@@ -14,13 +14,13 @@ from loopy_code.tools.files import (
 
 def test_reads_numbered_lines(root: Path) -> None:
     (root / "a.txt").write_text("one\ntwo\n", encoding="utf-8")
-    output = read_file_tool(root).run({"path": "a.txt"})
+    output = read_file_tool(root).run({"path": "a.txt"}).output
     assert output == "     1\tone\n     2\ttwo"
 
 
 def test_offset_and_limit(root: Path) -> None:
     (root / "a.txt").write_text("\n".join(f"l{i}" for i in range(1, 11)))
-    output = read_file_tool(root).run({"path": "a.txt", "offset": 3, "limit": 2})
+    output = read_file_tool(root).run({"path": "a.txt", "offset": 3, "limit": 2}).output
     assert output.splitlines() == [
         "     3\tl3",
         "     4\tl4",
@@ -30,7 +30,9 @@ def test_offset_and_limit(root: Path) -> None:
 
 def test_empty_file(root: Path) -> None:
     (root / "empty.txt").write_text("")
-    assert read_file_tool(root).run({"path": "empty.txt"}) == "empty.txt is empty"
+    assert (
+        read_file_tool(root).run({"path": "empty.txt"}).output == "empty.txt is empty"
+    )
 
 
 @pytest.mark.parametrize(
@@ -58,14 +60,14 @@ def test_rejects_bad_offset(root: Path) -> None:
 def test_write_creates_parent_dirs(root: Path) -> None:
     tool = write_file_tool(root)
     assert tool.needs_permission
-    output = tool.run({"path": "src/new.py", "content": "a\nb\n"})
+    output = tool.run({"path": "src/new.py", "content": "a\nb\n"}).output
     assert output == "created src/new.py (2 lines)"
     assert (root / "src" / "new.py").read_text() == "a\nb\n"
 
 
 def test_write_overwrites_and_keeps_newlines_as_given(root: Path) -> None:
     (root / "a.txt").write_text("old")
-    output = write_file_tool(root).run({"path": "a.txt", "content": "x\r\ny"})
+    output = write_file_tool(root).run({"path": "a.txt", "content": "x\r\ny"}).output
     assert output == "overwrote a.txt (2 lines)"
     assert (root / "a.txt").read_bytes() == b"x\r\ny"
 
@@ -96,7 +98,9 @@ def test_edit_replaces_a_unique_match(root: Path) -> None:
     (root / "a.py").write_text("x = 1\ny = 2\n")
     tool = edit_file_tool(root)
     assert tool.needs_permission
-    output = tool.run({"path": "a.py", "old_string": "y = 2", "new_string": "y = 3"})
+    output = tool.run(
+        {"path": "a.py", "old_string": "y = 2", "new_string": "y = 3"}
+    ).output
     assert output == "edited a.py (1 replacement)"
     assert (root / "a.py").read_text() == "x = 1\ny = 3\n"
 
@@ -110,8 +114,12 @@ def test_edit_refuses_ambiguous_match(root: Path) -> None:
 
 def test_edit_replace_all(root: Path) -> None:
     (root / "a.py").write_text("x\nx\n")
-    output = edit_file_tool(root).run(
-        {"path": "a.py", "old_string": "x", "new_string": "y", "replace_all": True}
+    output = (
+        edit_file_tool(root)
+        .run(
+            {"path": "a.py", "old_string": "x", "new_string": "y", "replace_all": True}
+        )
+        .output
     )
     assert output == "edited a.py (2 replacements)"
     assert (root / "a.py").read_text() == "y\ny\n"
@@ -146,15 +154,15 @@ def test_list_dir_marks_directories(root: Path) -> None:
     (root / "b.txt").write_text("")
     (root / "a").mkdir()
     (root / "a" / "inner.txt").write_text("")
-    assert list_dir_tool(root).run({}) == "a/\nb.txt"
-    assert list_dir_tool(root).run({"path": "a"}) == "inner.txt"
+    assert list_dir_tool(root).run({}).output == "a/\nb.txt"
+    assert list_dir_tool(root).run({"path": "a"}).output == "inner.txt"
 
 
 def test_list_dir_empty_and_errors(root: Path) -> None:
     (root / "empty").mkdir()
     (root / "f.txt").write_text("")
     tool = list_dir_tool(root)
-    assert tool.run({"path": "empty"}) == "empty is empty"
+    assert tool.run({"path": "empty"}).output == "empty is empty"
     with pytest.raises(ToolError, match="not a directory"):
         tool.run({"path": "f.txt"})
     with pytest.raises(ToolError, match="outside"):
@@ -164,6 +172,6 @@ def test_list_dir_empty_and_errors(root: Path) -> None:
 def test_list_dir_caps_entries(root: Path) -> None:
     for i in range(MAX_LIST_ENTRIES + 3):
         (root / f"f{i:04}.txt").write_text("")
-    lines = list_dir_tool(root).run({}).splitlines()
+    lines = list_dir_tool(root).run({}).output.splitlines()
     assert len(lines) == MAX_LIST_ENTRIES + 1
     assert lines[-1] == "... 3 more entries"

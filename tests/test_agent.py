@@ -7,8 +7,9 @@ from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.permissions import Answer, PermissionRequest, Permissions
 from loopy_code.stream import StreamEvent, TextDelta
-from loopy_code.tools.base import ToolRegistry
+from loopy_code.tools.base import ToolRegistry, ToolResult
 from loopy_code.tools.files import read_file_tool, write_file_tool
+from loopy_code.tools.shell import run_command_tool
 from tests.fakes import ScriptedClient, text_reply, tool_reply
 
 
@@ -26,7 +27,9 @@ class Recorder:
     @property
     def tools(self) -> list[tuple[str, str]]:
         return [
-            (e.call.name, e.output) for e in self.events if isinstance(e, ToolFinished)
+            (e.call.name, e.result.output)
+            for e in self.events
+            if isinstance(e, ToolFinished)
         ]
 
 
@@ -91,7 +94,7 @@ def test_tool_errors_are_reported_to_the_model(root: Path) -> None:
         ("nope", "error: unknown tool: nope"),
     ]
     finished = [e for e in recorder.events if isinstance(e, ToolFinished)]
-    assert all(e.is_error for e in finished)
+    assert all(e.result.is_error for e in finished)
     assert len(client.requests) == 2
 
 
@@ -120,6 +123,22 @@ def test_stops_after_max_steps(root: Path) -> None:
     assert agent.history[-1].role == "tool"
 
 
+def test_failed_command_is_reported_as_an_error(root: Path) -> None:
+    replies = [tool_reply(("run_command", '{"command": "exit 2"}')), text_reply("ok")]
+    client = ScriptedClient(replies)
+    recorder = Recorder()
+    agent = Agent(
+        client,
+        ToolRegistry([run_command_tool(root)]),
+        Permissions(allow_all),
+        system_prompt="test prompt",
+        on_event=recorder,
+    )
+    agent.run("go")
+    finished = [e for e in recorder.events if isinstance(e, ToolFinished)]
+    assert finished[0].result == ToolResult("exit code 2", is_error=True)
+
+
 def test_events_come_in_order(root: Path) -> None:
     (root / "a.txt").write_text("x")
     replies = [tool_reply(("read_file", '{"path": "a.txt"}')), text_reply("done")]
@@ -129,7 +148,7 @@ def test_events_come_in_order(root: Path) -> None:
     assert kinds == [ToolStarted, ToolFinished, AssistantText]
     finished = recorder.events[1]
     assert isinstance(finished, ToolFinished)
-    assert not finished.is_error
+    assert not finished.result.is_error
 
 
 def test_denied_tool_does_not_run(root: Path) -> None:
