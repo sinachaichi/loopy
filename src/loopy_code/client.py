@@ -10,6 +10,7 @@ import httpx
 
 from loopy_code.config import Settings
 from loopy_code.errors import (
+    APIError,
     NetworkError,
     RateLimitError,
     ServerError,
@@ -19,6 +20,8 @@ from loopy_code.messages import Message
 from loopy_code.stream import StreamEvent, parse_stream
 
 RETRYABLE = (RateLimitError, ServerError, NetworkError)
+# Some servers ask for minutes. Waiting that long silently is worse than failing.
+MAX_RETRY_AFTER = 60.0
 
 
 class ChatClient:
@@ -55,14 +58,19 @@ class ChatClient:
                 for event in self._stream_once(payload):
                     started = True
                     yield event
-            except RETRYABLE:
+            except RETRYABLE as exc:
                 # Once text was shown, a retry would print it twice.
                 if started or attempt >= self._max_retries:
                     raise
-                self._sleep(self._backoff * 2**attempt)
+                self._sleep(self._delay(exc, attempt))
                 attempt += 1
             else:
                 return
+
+    def _delay(self, error: Exception, attempt: int) -> float:
+        if isinstance(error, APIError) and error.retry_after is not None:
+            return min(error.retry_after, MAX_RETRY_AFTER)
+        return float(self._backoff * 2**attempt)
 
     def _stream_once(self, payload: dict[str, Any]) -> Iterator[StreamEvent]:
         try:

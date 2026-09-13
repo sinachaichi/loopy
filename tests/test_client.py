@@ -4,7 +4,7 @@ from collections.abc import Iterator
 import httpx
 import pytest
 
-from loopy_code.client import ChatClient, build_payload
+from loopy_code.client import MAX_RETRY_AFTER, ChatClient, build_payload
 from loopy_code.config import Settings
 from loopy_code.errors import (
     APIError,
@@ -12,6 +12,7 @@ from loopy_code.errors import (
     NetworkError,
     RateLimitError,
     ServerError,
+    parse_retry_after,
 )
 from loopy_code.messages import Message
 from loopy_code.stream import Completion, TextDelta
@@ -131,6 +132,14 @@ def test_rate_limit_is_retried_with_backoff() -> None:
     assert sleeps == [1.0, 2.0]
 
 
+def test_retry_after_header_sets_the_delay() -> None:
+    ok = httpx.Response(200, content=sse(finish_chunk()))
+    limited = httpx.Response(429, headers={"Retry-After": "7"})
+    sleeps: list[float] = []
+    list(make_client(scripted_transport([limited, ok]), sleeps).stream([], []))
+    assert sleeps == [7.0]
+
+
 def test_gives_up_after_max_retries() -> None:
     transport = scripted_transport([httpx.Response(500) for _ in range(4)])
     sleeps: list[float] = []
@@ -176,3 +185,53 @@ def test_no_retry_after_output_started() -> None:
         seen.extend(client.stream([Message.user("x")], []))
     assert seen == [TextDelta("partial")]
     assert sleeps == []
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [("2.5", 2.5), ("0", 0.0), ("-1", None), ("Wed, 21 Oct 2026 07:28:00 GMT", None)],
+)
+def test_parse_retry_after(header: str, expected: float | None) -> None:
+    assert parse_retry_after(header) == expected
+
+
+def test_retry_after_is_capped() -> None:
+    ok = httpx.Response(200, content=sse(finish_chunk()))
+    slow = httpx.Response(503, headers={"Retry-After": "3600"})
+    sleeps: list[float] = []
+    list(make_client(scripted_transport([slow, ok]), sleeps).stream([], []))
+    assert sleeps == [MAX_RETRY_AFTER]
+
+
+def test_date_retry_after_falls_back_to_backoff() -> None:
+    ok = httpx.Response(200, content=sse(finish_chunk()))
+    limited = httpx.Response(429, headers={"Retry-After": "Wed, 21 Oct 2026 GMT"})
+    sleeps: list[float] = []
+    list(make_client(scripted_transport([limited, ok]), sleeps).stream([], []))
+    assert sleeps == [1.0]
+
+
+def test_max_retries_zero_fails_right_away() -> None:
+    transport = scripted_transport([httpx.Response(429)])
+    sleeps: list[float] = []
+    client = ChatClient(
+        SETTINGS, httpx.Client(transport=transport), max_retries=0, sleep=sleeps.append
+    )
+    with pytest.raises(RateLimitError):
+        list(client.stream([], []))
+    assert sleeps == []
+
+
+def test_backoff_base_is_configurable() -> None:
+    transport = scripted_transport([httpx.Response(500) for _ in range(3)])
+    sleeps: list[float] = []
+    client = ChatClient(
+        SETTINGS,
+        httpx.Client(transport=transport),
+        max_retries=2,
+        backoff=0.5,
+        sleep=sleeps.append,
+    )
+    with pytest.raises(ServerError):
+        list(client.stream([], []))
+    assert sleeps == [0.5, 1.0]
