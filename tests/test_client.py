@@ -131,6 +131,14 @@ def test_rate_limit_is_retried_with_backoff() -> None:
     assert sleeps == [1.0, 2.0]
 
 
+def test_retry_after_header_sets_the_delay() -> None:
+    ok = httpx.Response(200, content=sse(finish_chunk()))
+    limited = httpx.Response(429, headers={"Retry-After": "7"})
+    sleeps: list[float] = []
+    list(make_client(scripted_transport([limited, ok]), sleeps).stream([], []))
+    assert sleeps == [7.0]
+
+
 def test_gives_up_after_max_retries() -> None:
     transport = scripted_transport([httpx.Response(500) for _ in range(4)])
     sleeps: list[float] = []
