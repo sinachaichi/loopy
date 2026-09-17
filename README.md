@@ -129,6 +129,30 @@ LOOPY_API_KEY=none loopy
 | `edit_file` | yes | replace an exact piece of text in a file |
 | `run_command` | yes | run a shell command in the project folder |
 
+## How it works
+
+Each request runs a small loop:
+
+1. loopy sends the system prompt, the conversation so far and the tool
+   schemas to the model, and streams the answer to the terminal.
+2. If the answer has no tool calls, the request is done.
+3. Otherwise each tool call runs. Calls that change files or run commands
+   ask you first. File paths are resolved, following symlinks, and have to
+   stay inside the project folder.
+4. The tool results go back to the model, and the loop starts again at
+   step 1, at most `--max-steps` times.
+
+A few details:
+
+- Ctrl+C drops the whole request from the conversation. A tool call
+  without its result would make the next API request fail.
+- Rate limits, server errors and network errors are retried with backoff,
+  but only before any text was shown. Otherwise you would see it twice.
+- The code is a handful of small modules. `client.py` and `stream.py`
+  talk to the API, `agent.py` runs the loop, `tools/` has the tools,
+  `ui.py` and `repl.py` handle the terminal and `cli.py` wires it all
+  together.
+
 ## Safety model
 
 loopy runs with your user rights, so it is worth knowing what it does and
