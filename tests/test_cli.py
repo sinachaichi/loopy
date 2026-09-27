@@ -9,6 +9,7 @@ from rich.console import Console
 
 from loopy_code import __version__, cli
 from loopy_code.config import Prompter, Settings, load_settings, save_settings
+from tests.anthropic_sse import events, message_end, text_block
 from tests.sse import finish_chunk, sse, text_chunk, tool_chunk
 
 SETTINGS = Settings("test-model", "http://api.test/v1", "k")
@@ -69,7 +70,7 @@ def test_one_shot_api_error_exits_with_1(tmp_path: Path) -> None:
 
 def test_first_run_asks_and_saves(tmp_path: Path) -> None:
     harness = Harness(tmp_path, [ok_response("ok")])
-    answers = ["my-model", "http://localhost:9/v1"]
+    answers = ["", "my-model", "http://localhost:9/v1"]
     harness.prompter = Prompter(ask=lambda q: answers.pop(0), ask_secret=lambda q: "s")
     assert harness.run("-p", "hi") == 0
     assert load_settings(harness.config_path, {}) == Settings(
@@ -188,3 +189,29 @@ def test_loopy_md_goes_into_the_system_prompt(tmp_path: Path) -> None:
     assert isinstance(messages, list)
     assert "Use tabs." in messages[0]["content"]
     assert "using instructions from LOOPY.md" in harness.out.getvalue()
+
+
+def test_anthropic_provider_is_used_when_configured(tmp_path: Path) -> None:
+    seen: list[httpx.Request] = []
+    body = events(*text_block(0, "hi from claude"), *message_end("end_turn"))
+
+    def reply(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, content=body)
+
+    harness = Harness(tmp_path, [])
+    settings = Settings("claude-x", "http://claude.test", "k", provider="anthropic")
+    save_settings(harness.config_path, settings)
+    code = cli.run(
+        ["-p", "hi"],
+        env={},
+        config_path=harness.config_path,
+        prompter=harness.prompter,
+        console=Console(file=harness.out, width=120, color_system=None),
+        cwd=harness.cwd,
+        http=httpx.Client(transport=httpx.MockTransport(reply)),
+        make_reader=no_reader,
+    )
+    assert code == 0
+    assert str(seen[0].url) == "http://claude.test/v1/messages"
+    assert harness.out.getvalue() == "hi from claude\n"

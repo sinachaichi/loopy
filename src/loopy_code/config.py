@@ -19,9 +19,12 @@ else:
     import tomli as tomllib
 
 APP_NAME = "loopy"
+PROVIDERS = ("openai", "anthropic")
 DEFAULT_BASE_URL = "https://api.openai.com/v1"
-FIELDS = ("model", "base_url", "api_key")
+ANTHROPIC_BASE_URL = "https://api.anthropic.com"
+FIELDS = ("provider", "model", "base_url", "api_key")
 ENV_VARS = {
+    "provider": "LOOPY_PROVIDER",
     "model": "LOOPY_MODEL",
     "base_url": "LOOPY_BASE_URL",
     "api_key": "LOOPY_API_KEY",
@@ -37,10 +40,18 @@ class Settings:
     model: str
     base_url: str
     api_key: str
+    provider: str = "openai"
 
     def __repr__(self) -> str:
         # Keep the key out of tracebacks and debug output.
-        return f"Settings(model={self.model!r}, base_url={self.base_url!r})"
+        return (
+            f"Settings(provider={self.provider!r}, model={self.model!r}, "
+            f"base_url={self.base_url!r})"
+        )
+
+
+def default_base_url(provider: str) -> str:
+    return ANTHROPIC_BASE_URL if provider == "anthropic" else DEFAULT_BASE_URL
 
 
 @dataclass(frozen=True)
@@ -90,12 +101,21 @@ def merge_env(values: Mapping[str, str], env: Mapping[str, str]) -> dict[str, st
 def load_settings(path: Path, env: Mapping[str, str]) -> Settings | None:
     """Return complete settings, or None if any field is still missing."""
     values = merge_env(read_config_file(path), env)
-    if not all(values.get(name) for name in FIELDS):
+    provider = values.get("provider") or "openai"
+    if provider not in PROVIDERS:
+        raise ConfigError(f"provider must be openai or anthropic, not {provider!r}")
+    # Anthropic has one endpoint. OpenAI-compatible servers are everywhere,
+    # so for those the URL has to be given.
+    base_url = values.get("base_url") or (
+        ANTHROPIC_BASE_URL if provider == "anthropic" else ""
+    )
+    if not (values.get("model") and values.get("api_key") and base_url):
         return None
     return Settings(
         model=values["model"],
-        base_url=values["base_url"],
+        base_url=base_url,
         api_key=values["api_key"],
+        provider=provider,
     )
 
 
@@ -105,12 +125,23 @@ def current_values(path: Path, env: Mapping[str, str]) -> dict[str, str]:
 
 def ask_settings(prompter: Prompter, current: Mapping[str, str]) -> Settings:
     """Ask for every field, offering the current values as defaults."""
+    old_provider = current.get("provider") or "openai"
+    provider = _ask_provider(prompter, old_provider)
     model = _ask(prompter, "Model", current.get("model", ""))
-    base_url = _ask(prompter, "Base URL", current.get("base_url") or DEFAULT_BASE_URL)
+    # A URL saved for the other provider would be the wrong default.
+    old_url = current.get("base_url") if provider == old_provider else None
+    base_url = _ask(prompter, "Base URL", old_url or default_base_url(provider))
     old_key = current.get("api_key", "")
     hint = " (empty keeps the current key)" if old_key else ""
     api_key = prompter.ask_secret(f"API key{hint}: ").strip() or old_key
-    return Settings(model=model, base_url=base_url, api_key=api_key)
+    return Settings(model=model, base_url=base_url, api_key=api_key, provider=provider)
+
+
+def _ask_provider(prompter: Prompter, default: str) -> str:
+    while True:
+        answer = _ask(prompter, "Provider (openai or anthropic)", default).lower()
+        if answer in PROVIDERS:
+            return answer
 
 
 def _ask(prompter: Prompter, label: str, default: str) -> str:

@@ -23,7 +23,7 @@ from loopy_code.config import (
 from loopy_code.errors import LoopyError
 from loopy_code.permissions import Permissions
 from loopy_code.prompt import INSTRUCTIONS_FILE, build_system_prompt
-from loopy_code.providers.openai import OpenAIProvider
+from loopy_code.providers import make_provider
 from loopy_code.repl import Repl, prompt_reader
 from loopy_code.tools import default_tools
 from loopy_code.ui import Renderer, ask_permission
@@ -51,7 +51,7 @@ def build_parser() -> argparse.ArgumentParser:
         "command",
         nargs="?",
         choices=["config"],
-        help="config: set the model, base URL and API key",
+        help="config: set the provider, model, base URL and API key",
     )
     parser.add_argument("-p", "--prompt", help="run one request and exit")
     parser.add_argument(
@@ -112,7 +112,7 @@ def run(
 
     root = cwd.resolve()
     agent = Agent(
-        OpenAIProvider(settings, http),
+        make_provider(settings, http),
         default_tools(root),
         Permissions(
             lambda request: ask_permission(console, request),
@@ -124,7 +124,9 @@ def run(
     )
     if args.prompt is not None:
         return run_once(agent, renderer, args.prompt)
-    renderer.info(f"loopy {__version__} in {root} using {settings.model}")
+    renderer.info(
+        f"loopy {__version__} in {root} using {settings.model} ({settings.provider})"
+    )
     if (root / INSTRUCTIONS_FILE).is_file():
         renderer.info(f"using instructions from {INSTRUCTIONS_FILE}")
     if args.yes:
