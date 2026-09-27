@@ -4,14 +4,13 @@ from __future__ import annotations
 
 import enum
 import json
-from collections.abc import Callable, Iterator, Sequence
-from typing import Any, Protocol
+from collections.abc import Callable
 
 from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import Message, ToolCall
 from loopy_code.permissions import PermissionRequest, Permissions
-from loopy_code.stream import Completion, StreamEvent, TextDelta
+from loopy_code.providers.base import Completion, Provider, TextDelta
 from loopy_code.tools.base import ToolError, ToolRegistry, ToolResult, call_summary
 
 DEFAULT_MAX_STEPS = 25
@@ -22,20 +21,10 @@ class Outcome(enum.Enum):
     STEP_LIMIT = "step_limit"
 
 
-class ModelClient(Protocol):
-    model: str
-
-    def stream(
-        self,
-        messages: Sequence[Message],
-        tools: Sequence[dict[str, Any]],
-    ) -> Iterator[StreamEvent]: ...
-
-
 class Agent:
     def __init__(
         self,
-        client: ModelClient,
+        provider: Provider,
         tools: ToolRegistry,
         permissions: Permissions,
         *,
@@ -43,7 +32,7 @@ class Agent:
         on_event: Callable[[AgentEvent], None],
         max_steps: int = DEFAULT_MAX_STEPS,
     ) -> None:
-        self.client = client
+        self.provider = provider
         self.tools = tools
         self.permissions = permissions
         self.system_prompt = system_prompt
@@ -82,7 +71,7 @@ class Agent:
 
     def _complete(self) -> Message:
         messages = [Message.system(self.system_prompt), *self.history]
-        for event in self.client.stream(messages, self.tools.schemas()):
+        for event in self.provider.stream(messages, self.tools.schemas()):
             if isinstance(event, TextDelta):
                 self._emit(AssistantText(event.text))
             elif isinstance(event, Completion):

@@ -13,7 +13,6 @@ from rich.console import Console
 
 from loopy_code import __version__
 from loopy_code.agent import DEFAULT_MAX_STEPS, Agent, Outcome
-from loopy_code.client import ChatClient
 from loopy_code.config import (
     Prompter,
     default_config_path,
@@ -24,6 +23,7 @@ from loopy_code.config import (
 from loopy_code.errors import LoopyError
 from loopy_code.permissions import Permissions
 from loopy_code.prompt import INSTRUCTIONS_FILE, build_system_prompt
+from loopy_code.providers.openai import OpenAIProvider
 from loopy_code.repl import Repl, prompt_reader
 from loopy_code.tools import default_tools
 from loopy_code.ui import Renderer, ask_permission
@@ -112,7 +112,7 @@ def run(
 
     root = cwd.resolve()
     agent = Agent(
-        ChatClient(settings, http),
+        OpenAIProvider(settings, http),
         default_tools(root),
         Permissions(
             lambda request: ask_permission(console, request),

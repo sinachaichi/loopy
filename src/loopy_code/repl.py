@@ -66,11 +66,11 @@ class Repl:
 
     def _model(self, args: list[str]) -> None:
         if not args:
-            self.renderer.info(f"model: {self.agent.client.model}")
+            self.renderer.info(f"model: {self.agent.provider.model}")
         elif len(args) > 1:
             self.renderer.error("usage: /model NAME")
         else:
-            self.agent.client.model = args[0]
+            self.agent.provider.model = args[0]
             self.renderer.info(f"model set to {args[0]} for this session")
 
     def handle_prompt(self, line: str) -> None:

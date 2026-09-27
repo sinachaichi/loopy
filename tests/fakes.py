@@ -1,10 +1,10 @@
-"""Fake model client that plays back scripted replies."""
+"""Fake provider that plays back scripted replies."""
 
 from collections.abc import Iterator, Sequence
 from typing import Any
 
 from loopy_code.messages import Message, ToolCall
-from loopy_code.stream import Completion, StreamEvent, TextDelta
+from loopy_code.providers.base import Completion, StreamEvent, TextDelta
 
 
 def text_reply(text: str) -> list[StreamEvent]:

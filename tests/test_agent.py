@@ -6,7 +6,7 @@ from loopy_code.agent import Agent, Outcome
 from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.permissions import Answer, PermissionRequest, Permissions
-from loopy_code.stream import StreamEvent, TextDelta
+from loopy_code.providers.base import StreamEvent, TextDelta
 from loopy_code.tools.base import ToolRegistry, ToolResult
 from loopy_code.tools.files import read_file_tool, write_file_tool
 from loopy_code.tools.shell import run_command_tool
@@ -190,7 +190,7 @@ def test_ctrl_c_drops_the_whole_turn(root: Path) -> None:
         if isinstance(event, ToolStarted):
             raise KeyboardInterrupt
 
-    agent.client = ScriptedClient([tool_reply(("read_file", '{"path": "a.txt"}'))])
+    agent.provider = ScriptedClient([tool_reply(("read_file", '{"path": "a.txt"}'))])
     agent._emit = interrupt
     with pytest.raises(KeyboardInterrupt):
         agent.run("second")

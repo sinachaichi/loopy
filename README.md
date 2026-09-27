@@ -148,8 +148,8 @@ A few details:
   without its result would make the next API request fail.
 - Rate limits, server errors and network errors are retried with backoff,
   but only before any text was shown. Otherwise you would see it twice.
-- The code is a handful of small modules. `client.py` and `stream.py`
-  talk to the API, `agent.py` runs the loop, `tools/` has the tools,
+- The code is a handful of small modules. `providers/` talks to the
+  model API, `agent.py` runs the loop, `tools/` has the tools,
   `ui.py` and `repl.py` handle the terminal and `cli.py` wires it all
   together.
 
