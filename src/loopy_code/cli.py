@@ -147,6 +147,7 @@ def run_once(agent: Agent, renderer: Renderer, prompt: str) -> int:
         renderer.error(str(exc))
         return 1
     renderer.end_text()
+    renderer.usage(agent.last_usage)
     if outcome is Outcome.STEP_LIMIT:
         renderer.info(f"stopped after {agent.max_steps} steps")
         return 1

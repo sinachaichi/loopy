@@ -7,6 +7,7 @@ from rich.console import Console
 from loopy_code.events import AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import ToolCall
 from loopy_code.permissions import Answer, PermissionRequest
+from loopy_code.providers.base import Usage
 from loopy_code.tools.base import ToolResult
 from loopy_code.ui import (
     Renderer,
@@ -125,3 +126,11 @@ def test_render_diff_colors_lines() -> None:
     styles = {span.style for span in text.spans}
     assert {"green", "red", "cyan", "bold"} <= styles
     assert text.plain.endswith("same")
+
+
+def test_usage_line() -> None:
+    console, out = make_console()
+    render = Renderer(console)
+    render.usage(None)
+    render.usage(Usage(1234, 56))
+    assert out.getvalue() == "tokens: 1,234 in, 56 out\n"

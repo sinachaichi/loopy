@@ -6,7 +6,7 @@ from loopy_code.agent import Agent, Outcome
 from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.permissions import Answer, PermissionRequest, Permissions
-from loopy_code.providers.base import StreamEvent, TextDelta
+from loopy_code.providers.base import Completion, StreamEvent, TextDelta, Usage
 from loopy_code.tools.base import ToolRegistry, ToolResult
 from loopy_code.tools.files import read_file_tool, write_file_tool
 from loopy_code.tools.shell import run_command_tool
@@ -195,3 +195,23 @@ def test_ctrl_c_drops_the_whole_turn(root: Path) -> None:
     with pytest.raises(KeyboardInterrupt):
         agent.run("second")
     assert [m.role for m in agent.history] == ["user", "assistant"]
+
+
+def reply_with_usage(events: list[StreamEvent], usage: Usage) -> list[StreamEvent]:
+    final = events[-1]
+    assert isinstance(final, Completion)
+    return [*events[:-1], Completion(final.message, final.finish_reason, usage)]
+
+
+def test_usage_is_summed_over_the_steps_of_a_run(root: Path) -> None:
+    (root / "a.txt").write_text("x")
+    replies = [
+        reply_with_usage(tool_reply(("read_file", '{"path": "a.txt"}')), Usage(10, 2)),
+        reply_with_usage(text_reply("done"), Usage(15, 3)),
+        text_reply("no usage this time"),
+    ]
+    agent, _, _ = make_agent(root, replies)
+    agent.run("go")
+    assert agent.last_usage == Usage(25, 5)
+    agent.run("again")
+    assert agent.last_usage is None

@@ -86,6 +86,9 @@ Commands inside the session:
 Ctrl+C while the agent works stops the current request and brings the
 prompt back. The interrupted request is dropped from the conversation.
 
+After each request loopy prints how many tokens it used, if the server
+reports it. Anthropic always does, OpenAI-compatible servers sometimes.
+
 ## Configuration
 
 Settings are stored in `config.toml` in your user config folder:

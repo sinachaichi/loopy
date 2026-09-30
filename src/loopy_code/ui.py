@@ -12,6 +12,7 @@ from loopy_code.diff import unified_diff
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import ToolCall
 from loopy_code.permissions import Answer, PermissionRequest
+from loopy_code.providers.base import Usage
 from loopy_code.tools.base import call_summary
 
 MAX_SUMMARY = 80
@@ -73,6 +74,10 @@ class Renderer:
         if self._text_open:
             self.console.print()
             self._text_open = False
+
+    def usage(self, usage: Usage | None) -> None:
+        if usage is not None:
+            self.info(f"tokens: {usage.input_tokens:,} in, {usage.output_tokens:,} out")
 
     def info(self, message: str) -> None:
         self.end_text()

@@ -10,7 +10,7 @@ from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import Message, ToolCall
 from loopy_code.permissions import PermissionRequest, Permissions
-from loopy_code.providers.base import Completion, Provider, TextDelta
+from loopy_code.providers.base import Completion, Provider, TextDelta, Usage
 from loopy_code.tools.base import ToolError, ToolRegistry, ToolResult, call_summary
 
 DEFAULT_MAX_STEPS = 25
@@ -39,6 +39,8 @@ class Agent:
         self.max_steps = max_steps
         self.history: list[Message] = []
         self._emit = on_event
+        # Tokens used by the last run, summed over its steps, if reported.
+        self.last_usage: Usage | None = None
 
     def run(self, prompt: str) -> Outcome:
         """Handle one user request until the model stops calling tools.
@@ -47,6 +49,7 @@ class Agent:
         is stopped after max_steps replies. If the run is interrupted with
         Ctrl+C, the whole turn is dropped from history.
         """
+        self.last_usage = None
         start = len(self.history)
         try:
             return self._run(prompt)
@@ -75,6 +78,12 @@ class Agent:
             if isinstance(event, TextDelta):
                 self._emit(AssistantText(event.text))
             elif isinstance(event, Completion):
+                if event.usage is not None:
+                    self.last_usage = (
+                        event.usage
+                        if self.last_usage is None
+                        else self.last_usage + event.usage
+                    )
                 return event.message
         raise APIError("the response ended without a final message")
 

@@ -83,6 +83,7 @@ class Repl:
             self.renderer.error(str(exc))
             return
         self.renderer.end_text()
+        self.renderer.usage(self.agent.last_usage)
         if outcome is Outcome.STEP_LIMIT:
             self.renderer.info(
                 f"stopped after {self.agent.max_steps} steps. "

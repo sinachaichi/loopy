@@ -215,3 +215,12 @@ def test_anthropic_provider_is_used_when_configured(tmp_path: Path) -> None:
     assert code == 0
     assert str(seen[0].url) == "http://claude.test/v1/messages"
     assert harness.out.getvalue() == "hi from claude\n"
+
+
+def test_one_shot_prints_usage_when_reported(tmp_path: Path) -> None:
+    usage = {"choices": [], "usage": {"prompt_tokens": 7, "completion_tokens": 2}}
+    body = sse(text_chunk("hi"), finish_chunk(), usage)
+    harness = Harness(tmp_path, [httpx.Response(200, content=body)])
+    save_settings(harness.config_path, SETTINGS)
+    assert harness.run("-p", "hi") == 0
+    assert harness.out.getvalue() == "hi\ntokens: 7 in, 2 out\n"
