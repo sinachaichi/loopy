@@ -66,11 +66,11 @@ class Repl:
 
     def _model(self, args: list[str]) -> None:
         if not args:
-            self.renderer.info(f"model: {self.agent.client.model}")
+            self.renderer.info(f"model: {self.agent.provider.model}")
         elif len(args) > 1:
             self.renderer.error("usage: /model NAME")
         else:
-            self.agent.client.model = args[0]
+            self.agent.provider.model = args[0]
             self.renderer.info(f"model set to {args[0]} for this session")
 
     def handle_prompt(self, line: str) -> None:
@@ -83,6 +83,7 @@ class Repl:
             self.renderer.error(str(exc))
             return
         self.renderer.end_text()
+        self.renderer.usage(self.agent.last_usage)
         if outcome is Outcome.STEP_LIMIT:
             self.renderer.info(
                 f"stopped after {self.agent.max_steps} steps. "

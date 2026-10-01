@@ -9,8 +9,8 @@ from loopy_code.agent import Agent
 from loopy_code.errors import RateLimitError
 from loopy_code.messages import Message
 from loopy_code.permissions import Answer, Permissions
+from loopy_code.providers.base import StreamEvent
 from loopy_code.repl import Repl
-from loopy_code.stream import StreamEvent
 from loopy_code.tools.base import ToolRegistry
 from loopy_code.tools.files import read_file_tool
 from loopy_code.ui import Renderer
@@ -84,7 +84,7 @@ def test_api_errors_are_printed_and_the_session_goes_on(root: Path) -> None:
             raise RateLimitError("rate limited (429): slow down", 429)
 
     repl, _, out = make_repl(root, [], "hello", "/exit")
-    repl.agent.client = FailingClient([])
+    repl.agent.provider = FailingClient([])
     repl.run()
     assert "error: rate limited (429): slow down" in out.getvalue()
 
@@ -115,7 +115,7 @@ def test_ctrl_c_during_a_request_keeps_the_session(root: Path) -> None:
             raise KeyboardInterrupt
 
     repl, _, out = make_repl(root, [], "hello", "/exit")
-    repl.agent.client = InterruptedClient([])
+    repl.agent.provider = InterruptedClient([])
     repl.run()
     assert "interrupted, the request was dropped" in out.getvalue()
     assert repl.agent.history == []

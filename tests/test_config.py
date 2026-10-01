@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from loopy_code.config import (
+    ANTHROPIC_BASE_URL,
     DEFAULT_BASE_URL,
     ConfigError,
     Prompter,
@@ -113,13 +114,13 @@ def scripted_prompter(answers: list[str], secrets: list[str]) -> Prompter:
 
 
 def test_ask_settings_uses_answers() -> None:
-    prompter = scripted_prompter(["gpt-x", "http://localhost:1234/v1"], ["key-1"])
+    prompter = scripted_prompter(["", "gpt-x", "http://localhost:1234/v1"], ["key-1"])
     settings = ask_settings(prompter, {})
     assert settings == Settings("gpt-x", "http://localhost:1234/v1", "key-1")
 
 
 def test_ask_settings_falls_back_to_defaults() -> None:
-    prompter = scripted_prompter(["", ""], [""])
+    prompter = scripted_prompter(["", "", ""], [""])
     current = {"model": "old-model", "api_key": "old-key"}
     settings = ask_settings(prompter, current)
     assert settings == Settings("old-model", DEFAULT_BASE_URL, "old-key")
@@ -163,7 +164,7 @@ def test_ensure_settings_skips_prompt_when_complete(tmp_path: Path) -> None:
 
 def test_ensure_settings_asks_and_saves_on_first_run(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
-    prompter = scripted_prompter(["m", ""], ["k"])
+    prompter = scripted_prompter(["", "m", ""], ["k"])
     settings = ensure_settings(path, {}, prompter)
     assert settings == Settings("m", DEFAULT_BASE_URL, "k")
     assert load_settings(path, {}) == settings
@@ -171,6 +172,50 @@ def test_ensure_settings_asks_and_saves_on_first_run(tmp_path: Path) -> None:
 
 def test_reconfigure_keeps_the_old_key_when_left_empty(tmp_path: Path) -> None:
     path = write(tmp_path, FULL_FILE)
-    prompter = scripted_prompter(["new-model", ""], [""])
+    prompter = scripted_prompter(["", "new-model", ""], [""])
     settings = reconfigure(path, {}, prompter)
     assert settings == Settings("new-model", "https://file.example/v1", "file-key")
+
+
+def test_provider_defaults_to_openai(tmp_path: Path) -> None:
+    settings = load_settings(write(tmp_path, FULL_FILE), {})
+    assert settings is not None
+    assert settings.provider == "openai"
+
+
+def test_provider_from_env_and_anthropic_needs_no_base_url(tmp_path: Path) -> None:
+    env = {"LOOPY_PROVIDER": "anthropic", "LOOPY_MODEL": "claude", "LOOPY_API_KEY": "k"}
+    settings = load_settings(tmp_path / "missing.toml", env)
+    assert settings == Settings("claude", ANTHROPIC_BASE_URL, "k", provider="anthropic")
+
+
+def test_openai_still_needs_a_base_url(tmp_path: Path) -> None:
+    env = {"LOOPY_MODEL": "m", "LOOPY_API_KEY": "k"}
+    assert load_settings(tmp_path / "missing.toml", env) is None
+
+
+def test_unknown_provider_is_a_config_error(tmp_path: Path) -> None:
+    path = write(tmp_path, FULL_FILE + 'provider = "gemini"\n')
+    with pytest.raises(ConfigError, match="openai or anthropic"):
+        load_settings(path, {})
+
+
+def test_setup_for_anthropic_offers_its_url() -> None:
+    prompter = scripted_prompter(["nope", "Anthropic", "claude", ""], ["k"])
+    settings = ask_settings(prompter, {})
+    assert settings == Settings("claude", ANTHROPIC_BASE_URL, "k", provider="anthropic")
+
+
+def test_switching_provider_drops_the_old_url_default() -> None:
+    prompter = scripted_prompter(["anthropic", "", ""], [""])
+    current = {"model": "m", "base_url": "http://localhost:1/v1", "api_key": "k"}
+    settings = ask_settings(prompter, current)
+    assert settings.base_url == ANTHROPIC_BASE_URL
+
+
+def test_provider_is_saved(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    settings = Settings("claude", ANTHROPIC_BASE_URL, "k", provider="anthropic")
+    save_settings(path, settings)
+    assert 'provider = "anthropic"' in path.read_text()
+    assert load_settings(path, {}) == settings

@@ -5,9 +5,10 @@ project folder, type what you want, and it works in a loop: the model
 answers, calls tools to read files, edit them or run commands, looks at
 the results and keeps going until it is done.
 
-It talks to any OpenAI-compatible chat completions API, so it works with
-OpenAI, OpenRouter, a local llama.cpp or vLLM server, Ollama, and so on.
-The model has to support tool calls.
+It talks to any OpenAI-compatible chat completions API (OpenAI,
+OpenRouter, Gemini, Ollama, llama.cpp, vLLM and so on) and to Anthropic's
+own Messages API. The model has to support tool calls. See
+[Supported models](#supported-models).
 
 I wrote it to understand how tools like this work. It is meant to be small
 enough to read in an evening.
@@ -41,9 +42,10 @@ cd ~/code/some-project
 loopy
 ```
 
-The first time, loopy asks for three things:
+The first time, loopy asks a few questions:
 
 ```
+Provider (openai or anthropic) [openai]:
 Model: gpt-4o-mini
 Base URL [https://api.openai.com/v1]:
 API key:
@@ -66,7 +68,7 @@ loopy -p "explain what src/main.py does"
 ```
 loopy                  start the interactive session
 loopy -p "PROMPT"      run one request and exit
-loopy config           set model, base URL and API key again
+loopy config           set provider, model, base URL and API key again
 loopy --yes            do not ask before writing files or running commands
 loopy --max-steps N    stop after N model replies per request (default 25)
 loopy --version
@@ -84,6 +86,9 @@ Commands inside the session:
 Ctrl+C while the agent works stops the current request and brings the
 prompt back. The interrupted request is dropped from the conversation.
 
+After each request loopy prints how many tokens it used, if the server
+reports it. Anthropic always does, OpenAI-compatible servers sometimes.
+
 ## Configuration
 
 Settings are stored in `config.toml` in your user config folder:
@@ -93,10 +98,14 @@ Settings are stored in `config.toml` in your user config folder:
 - Windows: `%APPDATA%\loopy\config.toml`
 
 ```toml
+provider = "openai"
 model = "gpt-4o-mini"
 base_url = "https://api.openai.com/v1"
 api_key = "sk-..."
 ```
+
+`provider` is `openai` (the default, for any OpenAI-compatible server) or
+`anthropic`. For `anthropic` the base URL can be left out.
 
 On Linux and macOS the file is created with mode 600, so only your user
 can read it.
@@ -105,17 +114,77 @@ Environment variables override the file, one field at a time:
 
 | variable | field |
 |---|---|
+| `LOOPY_PROVIDER` | provider |
 | `LOOPY_MODEL` | model |
 | `LOOPY_BASE_URL` | base_url |
 | `LOOPY_API_KEY` | api_key |
 
-If all three are set, loopy does not need a config file at all. This is
-handy for a local server:
+If the model, key and (for `openai`) the base URL are set this way, loopy
+does not need a config file at all. This is handy for a local server:
 
 ```sh
 LOOPY_MODEL=qwen2.5-coder LOOPY_BASE_URL=http://localhost:8080/v1 \
 LOOPY_API_KEY=none loopy
 ```
+
+## Supported models
+
+There are two providers:
+
+- `openai` works with any server that speaks the OpenAI chat completions
+  API with streaming and tool calling.
+- `anthropic` uses Anthropic's native Messages API.
+
+Some example configs. Replace the model names with whatever you use.
+
+OpenAI:
+
+```toml
+provider = "openai"
+model = "<model, e.g. gpt-4o>"
+base_url = "https://api.openai.com/v1"
+api_key = "<your OpenAI key>"
+```
+
+OpenRouter:
+
+```toml
+provider = "openai"
+model = "<vendor/model, e.g. qwen/qwen-2.5-coder-32b-instruct>"
+base_url = "https://openrouter.ai/api/v1"
+api_key = "<your OpenRouter key>"
+```
+
+Ollama, running locally:
+
+```toml
+provider = "openai"
+model = "<local model, e.g. qwen2.5-coder:14b>"
+base_url = "http://localhost:11434/v1"
+api_key = "ollama"
+```
+
+Gemini, through Google's OpenAI-compatible endpoint:
+
+```toml
+provider = "openai"
+model = "<model, e.g. gemini-2.0-flash>"
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+api_key = "<your Gemini API key>"
+```
+
+Anthropic:
+
+```toml
+provider = "anthropic"
+model = "<model, e.g. claude-sonnet-4-5>"
+api_key = "<your Anthropic key>"
+```
+
+To be honest about it: small local models without good tool calling will
+not work well. They answer in plain text instead of calling tools, send
+broken JSON, or loop on the same call. A 7B model is mostly frustrating.
+Bigger coder models do a lot better.
 
 ## Tools
 
@@ -148,8 +217,8 @@ A few details:
   without its result would make the next API request fail.
 - Rate limits, server errors and network errors are retried with backoff,
   but only before any text was shown. Otherwise you would see it twice.
-- The code is a handful of small modules. `client.py` and `stream.py`
-  talk to the API, `agent.py` runs the loop, `tools/` has the tools,
+- The code is a handful of small modules. `providers/` talks to the
+  model API, `agent.py` runs the loop, `tools/` has the tools,
   `ui.py` and `repl.py` handle the terminal and `cli.py` wires it all
   together.
 
