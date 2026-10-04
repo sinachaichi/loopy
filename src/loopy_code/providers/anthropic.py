@@ -116,7 +116,11 @@ def _content_blocks(message: Message) -> tuple[str, list[dict[str, Any]]]:
         return "user", [block]
     if message.role == "user":
         return "user", [{"type": "text", "text": message.content or ""}]
-    blocks: list[dict[str, Any]] = [{"type": "text", "text": message.content or ""}]
+    # The API rejects empty text blocks, and a reply that only calls tools
+    # has no text.
+    blocks: list[dict[str, Any]] = []
+    if message.content:
+        blocks.append({"type": "text", "text": message.content})
     blocks.extend(_tool_use(call) for call in message.tool_calls)
     return "assistant", blocks
 

@@ -194,3 +194,14 @@ def test_bad_key_is_an_auth_error() -> None:
     provider, _ = make_provider([httpx.Response(401, json=body)])
     with pytest.raises(AuthError, match="invalid x-api-key"):
         list(provider.stream([Message.user("hi")], []))
+
+
+def test_tool_only_reply_has_no_empty_text_block() -> None:
+    call = ToolCall("toolu_1", "list_dir", "{}")
+    messages = [
+        Message.user("go"),
+        Message(role="assistant", content=None, tool_calls=(call,)),
+        Message.tool_result("toolu_1", "a.py"),
+    ]
+    assistant = build_payload("m", messages, [])["messages"][1]["content"]
+    assert [block["type"] for block in assistant] == ["tool_use"]
