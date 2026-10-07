@@ -15,8 +15,7 @@ enough to read in an evening.
 
 ## Install
 
-loopy needs Python 3.10 or newer. It runs on Linux and macOS. Windows is
-not tested much yet.
+loopy needs Python 3.10 or newer. It runs on Linux, macOS and Windows.
 
 loopy is not on PyPI. Install it from GitHub with
 [uv](https://docs.astral.sh/uv/):
