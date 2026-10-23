@@ -118,4 +118,4 @@ def test_ctrl_c_during_a_request_keeps_the_session(root: Path) -> None:
     repl.agent.provider = InterruptedClient([])
     repl.run()
     assert "interrupted, the request was dropped" in out.getvalue()
-    assert repl.agent.history == []
+    assert repl.agent.conversation.messages == ()
