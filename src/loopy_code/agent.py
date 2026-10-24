@@ -6,6 +6,7 @@ import enum
 import json
 from collections.abc import Callable
 
+from loopy_code.conversation import Conversation
 from loopy_code.errors import APIError
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import Message, ToolCall
@@ -37,7 +38,7 @@ class Agent:
         self.permissions = permissions
         self.system_prompt = system_prompt
         self.max_steps = max_steps
-        self.history: list[Message] = []
+        self.conversation = Conversation()
         self._emit = on_event
         # Tokens used by the last run, summed over its steps, if reported.
         self.last_usage: Usage | None = None
@@ -47,33 +48,33 @@ class Agent:
 
         A step is one model reply. A model stuck in a loop of tool calls
         is stopped after max_steps replies. If the run is interrupted with
-        Ctrl+C, the whole turn is dropped from history.
+        Ctrl+C, the whole turn is dropped from the conversation.
         """
         self.last_usage = None
-        start = len(self.history)
+        checkpoint = self.conversation.checkpoint()
         try:
             return self._run(prompt)
         except KeyboardInterrupt:
             # A tool call without its result would make the next request fail.
-            del self.history[start:]
+            self.conversation.rollback(checkpoint)
             raise
 
     def _run(self, prompt: str) -> Outcome:
-        self.history.append(Message.user(prompt))
+        self.conversation.append(Message.user(prompt))
         for _ in range(self.max_steps):
             message = self._complete()
-            self.history.append(message)
+            self.conversation.append(message)
             if not message.tool_calls:
                 return Outcome.DONE
             for call in message.tool_calls:
                 self._emit(ToolStarted(call))
                 result = self._run_tool(call)
                 self._emit(ToolFinished(call, result))
-                self.history.append(Message.tool_result(call.id, result.output))
+                self.conversation.append(Message.tool_result(call.id, result.output))
         return Outcome.STEP_LIMIT
 
     def _complete(self) -> Message:
-        messages = [Message.system(self.system_prompt), *self.history]
+        messages = self.conversation.for_request(self.system_prompt)
         for event in self.provider.stream(messages, self.tools.schemas()):
             if isinstance(event, TextDelta):
                 self._emit(AssistantText(event.text))

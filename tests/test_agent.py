@@ -62,7 +62,7 @@ def test_plain_answer_ends_the_run(root: Path) -> None:
     assert agent.run("hi") is Outcome.DONE
     assert recorder.text == ["hello"]
     assert [m.role for m in client.requests[0]] == ["system", "user"]
-    assert [m.role for m in agent.history] == ["user", "assistant"]
+    assert [m.role for m in agent.conversation.messages] == ["user", "assistant"]
 
 
 def test_tool_results_go_back_to_the_model(root: Path) -> None:
@@ -119,8 +119,8 @@ def test_stops_after_max_steps(root: Path) -> None:
     assert agent.run("go") is Outcome.STEP_LIMIT
     assert len(client.requests) == 2
     assert len(recorder.tools) == 2
-    # The last tool result is in history, so the user can ask to go on.
-    assert agent.history[-1].role == "tool"
+    # The last tool result is kept, so the user can ask to go on.
+    assert agent.conversation.messages[-1].role == "tool"
 
 
 def test_failed_command_is_reported_as_an_error(root: Path) -> None:
@@ -194,7 +194,7 @@ def test_ctrl_c_drops_the_whole_turn(root: Path) -> None:
     agent._emit = interrupt
     with pytest.raises(KeyboardInterrupt):
         agent.run("second")
-    assert [m.role for m in agent.history] == ["user", "assistant"]
+    assert [m.role for m in agent.conversation.messages] == ["user", "assistant"]
 
 
 def reply_with_usage(events: list[StreamEvent], usage: Usage) -> list[StreamEvent]:

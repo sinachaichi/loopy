@@ -56,7 +56,7 @@ class Repl:
         if name == "/help":
             self.renderer.info(HELP)
         elif name == "/clear":
-            self.agent.history.clear()
+            self.agent.conversation.clear()
             self.renderer.info("conversation cleared")
         elif name == "/model":
             self._model(args)
