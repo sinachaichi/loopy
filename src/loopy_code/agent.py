@@ -89,7 +89,14 @@ class Agent:
         raise APIError("the response ended without a final message")
 
     def _run_tool(self, call: ToolCall) -> ToolResult:
-        args = json.loads(call.arguments)
+        try:
+            args = json.loads(call.arguments)
+        except json.JSONDecodeError as exc:
+            # Smaller models often send cut off or unescaped JSON. Telling
+            # them is enough for most to send the call again.
+            return failure(f"arguments are not valid JSON ({exc.msg}), send them again")
+        if not isinstance(args, dict):
+            return failure("arguments must be a JSON object")
         try:
             tool = self.tools.get(call.name)
             if tool.needs_permission:
