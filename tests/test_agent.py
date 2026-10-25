@@ -98,6 +98,21 @@ def test_tool_errors_are_reported_to_the_model(root: Path) -> None:
     assert len(client.requests) == 2
 
 
+def test_invalid_tool_arguments_go_back_to_the_model(root: Path) -> None:
+    replies = [
+        tool_reply(("read_file", '{"path": "a.txt'), ("read_file", "[1, 2]")),
+        text_reply("sorry"),
+    ]
+    agent, client, recorder = make_agent(root, replies)
+    assert agent.run("go") is Outcome.DONE
+    # The decoder's wording differs between Python versions.
+    (_, bad_json), (_, not_object) = recorder.tools
+    assert bad_json.startswith("error: arguments are not valid JSON (")
+    assert bad_json.endswith("send them again")
+    assert not_object == "error: arguments must be a JSON object"
+    assert len(client.requests) == 2
+
+
 def test_history_carries_over_between_runs(root: Path) -> None:
     agent, client, _ = make_agent(root, [text_reply("one"), text_reply("two")])
     agent.run("first")
