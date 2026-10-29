@@ -8,7 +8,6 @@ from typing import Any
 from rich.console import Console
 from rich.text import Text
 
-from loopy_code.diff import unified_diff
 from loopy_code.events import AgentEvent, AssistantText, ToolFinished, ToolStarted
 from loopy_code.messages import ToolCall
 from loopy_code.permissions import Answer, PermissionRequest
@@ -16,6 +15,7 @@ from loopy_code.providers.base import Usage
 from loopy_code.tools.base import call_summary
 
 MAX_SUMMARY = 80
+MAX_DIFF_LINES = 60
 DIFF_STYLES = (
     ("+++", "bold"),
     ("---", "bold"),
@@ -64,10 +64,11 @@ class Renderer:
             self.console.print(
                 Text.assemble(("* ", "cyan"), (event.call.name, "bold"), f"({summary})")
             )
+            if event.preview:
+                # Shown before the permission prompt, so the user sees the change.
+                self.console.print(render_diff(event.preview))
         elif isinstance(event, ToolFinished):
             self.console.print(self._result_line(event))
-            if event.call.name == "edit_file" and not event.result.is_error:
-                self._print_edit_diff(event.call)
 
     def end_text(self) -> None:
         """Finish a streamed text line before printing anything else."""
@@ -94,20 +95,16 @@ class Renderer:
         style = "red" if event.result.is_error else "dim"
         return Text(f"  -> {first}{more}", style=style)
 
-    def _print_edit_diff(self, call: ToolCall) -> None:
-        args = parse_args(call)
-        old, new = args.get("old_string"), args.get("new_string")
-        if isinstance(old, str) and isinstance(new, str):
-            diff = unified_diff(old, new, call_summary(args))
-            self.console.print(render_diff(diff))
 
-
-def render_diff(diff: str) -> Text:
-    """Color a unified diff line by line."""
+def render_diff(diff: str, max_lines: int = MAX_DIFF_LINES) -> Text:
+    """Color a unified diff line by line, cut after max_lines."""
+    lines = diff.splitlines()
     text = Text()
-    for line in diff.splitlines():
+    for line in lines[:max_lines]:
         style = next((s for prefix, s in DIFF_STYLES if line.startswith(prefix)), "")
         text.append("    " + line + "\n", style=style)
+    if len(lines) > max_lines:
+        text.append(f"    ... {len(lines) - max_lines} more diff lines\n", style="dim")
     text.rstrip()
     return text
 

@@ -229,7 +229,7 @@ does not protect against.
 - File tools only work inside the folder you started loopy in. Paths that
   point outside, with `..` or as an absolute path, are refused.
 - Before `write_file`, `edit_file` or `run_command`, loopy shows what it
-  wants to do and asks. You can answer yes, no, or always. Always means
+  wants to do and asks. For file changes you see the diff first. You can answer yes, no, or always. Always means
   that tool runs without asking until you quit.
 - `--yes` turns the questions off. Only use it in a folder you can throw
   away or that is under version control.

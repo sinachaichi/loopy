@@ -102,23 +102,27 @@ def test_ask_permission_repeats_on_unclear_reply_and_denies_on_eof() -> None:
     assert out.getvalue().count("Allow") == 2
 
 
-def test_successful_edit_prints_a_diff() -> None:
+def test_preview_is_printed_when_the_tool_starts() -> None:
     console, out = make_console()
-    args = '{"path": "a.py", "old_string": "x = 1", "new_string": "x = 2"}'
-    call = ToolCall("1", "edit_file", args)
-    Renderer(console)(ToolFinished(call, ToolResult("edited a.py (1 replacement)")))
+    call = ToolCall("1", "edit_file", '{"path": "a.py"}')
+    diff = "--- a/a.py\n+++ b/a.py\n@@ -1 +1 @@\n-x = 1\n+x = 2"
+    Renderer(console)(ToolStarted(call, preview=diff))
     lines = out.getvalue().splitlines()
-    assert lines[0] == "  -> edited a.py (1 replacement)"
-    assert "    -x = 1" in lines
-    assert "    +x = 2" in lines
+    assert lines[0] == "* edit_file(a.py)"
+    assert lines[-2:] == ["    -x = 1", "    +x = 2"]
 
 
-def test_failed_edit_prints_no_diff() -> None:
+def test_no_preview_no_diff() -> None:
     console, out = make_console()
-    args = '{"path": "a.py", "old_string": "x", "new_string": "y"}'
-    call = ToolCall("1", "edit_file", args)
-    Renderer(console)(ToolFinished(call, ToolResult("error: not found", True)))
-    assert out.getvalue() == "  -> error: not found\n"
+    Renderer(console)(ToolStarted(CALL))
+    Renderer(console)(ToolFinished(CALL, ToolResult("error: not found", True)))
+    assert out.getvalue() == "* read_file(src/a.py)\n  -> error: not found\n"
+
+
+def test_long_diffs_are_cut() -> None:
+    diff = "\n".join(f"+line {i}" for i in range(10))
+    text = render_diff(diff, max_lines=3)
+    assert text.plain.splitlines()[-1] == "    ... 7 more diff lines"
 
 
 def test_render_diff_colors_lines() -> None:
