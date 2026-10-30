@@ -94,6 +94,39 @@ def test_write_refuses_directories_and_escapes(root: Path) -> None:
     assert not (root.parent / "evil.txt").exists()
 
 
+def test_write_preview_diffs_against_the_current_file(root: Path) -> None:
+    (root / "a.txt").write_text("old\n")
+    tool = write_file_tool(root)
+    assert tool.preview is not None
+    diff = tool.preview({"path": "a.txt", "content": "new\n"})
+    assert diff.splitlines()[2:] == ["@@ -1 +1 @@", "-old", "+new"]
+    assert (root / "a.txt").read_text() == "old\n"
+
+
+def test_write_preview_of_a_new_file_is_all_added(root: Path) -> None:
+    tool = write_file_tool(root)
+    assert tool.preview is not None
+    diff = tool.preview({"path": "new.txt", "content": "a\nb\n"})
+    assert diff.splitlines()[-2:] == ["+a", "+b"]
+
+
+def test_edit_preview_shows_the_real_file_lines(root: Path) -> None:
+    (root / "a.py").write_text("one\ntwo\nthree\nfour\nfive\n")
+    tool = edit_file_tool(root)
+    assert tool.preview is not None
+    diff = tool.preview({"path": "a.py", "old_string": "four", "new_string": "4"})
+    assert "@@ -1,5 +1,5 @@" in diff
+    assert (root / "a.py").read_text().count("four") == 1
+
+
+def test_edit_preview_raises_like_run(root: Path) -> None:
+    (root / "a.py").write_text("x\n")
+    tool = edit_file_tool(root)
+    assert tool.preview is not None
+    with pytest.raises(ToolError, match="not found"):
+        tool.preview({"path": "a.py", "old_string": "y", "new_string": "z"})
+
+
 def test_edit_replaces_a_unique_match(root: Path) -> None:
     (root / "a.py").write_text("x = 1\ny = 2\n")
     tool = edit_file_tool(root)

@@ -16,6 +16,8 @@ class AssistantText:
 @dataclass(frozen=True)
 class ToolStarted:
     call: ToolCall
+    # A diff of what the call will change, if the tool can tell.
+    preview: str | None = None
 
 
 @dataclass(frozen=True)

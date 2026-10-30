@@ -154,6 +154,25 @@ def test_failed_command_is_reported_as_an_error(root: Path) -> None:
     assert finished[0].result == ToolResult("exit code 2", is_error=True)
 
 
+def test_tool_started_carries_the_preview(root: Path) -> None:
+    (root / "a.txt").write_text("old\n")
+    replies = [
+        tool_reply(
+            ("write_file", '{"path": "a.txt", "content": "new\\n"}'),
+            ("write_file", '{"path": "../x", "content": ""}'),
+            ("read_file", '{"path": "a.txt"}'),
+        ),
+        text_reply("ok"),
+    ]
+    agent, _, recorder = make_agent(root, replies)
+    agent.run("go")
+    started = [e for e in recorder.events if isinstance(e, ToolStarted)]
+    assert started[0].preview is not None
+    assert "+new" in started[0].preview
+    assert started[1].preview is None
+    assert started[2].preview is None
+
+
 def test_events_come_in_order(root: Path) -> None:
     (root / "a.txt").write_text("x")
     replies = [tool_reply(("read_file", '{"path": "a.txt"}')), text_reply("done")]

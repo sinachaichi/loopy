@@ -67,7 +67,7 @@ class Agent:
             if not message.tool_calls:
                 return Outcome.DONE
             for call in message.tool_calls:
-                self._emit(ToolStarted(call))
+                self._emit(ToolStarted(call, self._preview(call)))
                 result = self._run_tool(call)
                 self._emit(ToolFinished(call, result))
                 self.conversation.append(Message.tool_result(call.id, result.output))
@@ -87,6 +87,17 @@ class Agent:
                     )
                 return event.message
         raise APIError("the response ended without a final message")
+
+    def _preview(self, call: ToolCall) -> str | None:
+        """The tool's preview, or None. Problems are reported by _run_tool."""
+        try:
+            args = json.loads(call.arguments)
+            tool = self.tools.get(call.name)
+            if tool.preview is None or not isinstance(args, dict):
+                return None
+            return tool.preview(args)
+        except (json.JSONDecodeError, ToolError):
+            return None
 
     def _run_tool(self, call: ToolCall) -> ToolResult:
         try:

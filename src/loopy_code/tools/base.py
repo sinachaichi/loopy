@@ -28,6 +28,8 @@ class Tool:
     description: str
     parameters: dict[str, Any]
     run: Callable[[Args], ToolResult]
+    # Shows what a call would change, without changing it. Used for diffs.
+    preview: Callable[[Args], str] | None = None
     needs_permission: bool = False
 
     def schema(self) -> dict[str, Any]:
