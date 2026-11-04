@@ -126,6 +126,13 @@ def test_ask_settings_falls_back_to_defaults() -> None:
     assert settings == Settings("old-model", DEFAULT_BASE_URL, "old-key")
 
 
+def test_empty_answers_without_default_are_asked_again() -> None:
+    # Local servers often accept any key, but an empty one breaks the header.
+    prompter = scripted_prompter(["", "  ", "m", ""], ["", "k"])
+    settings = ask_settings(prompter, {})
+    assert settings == Settings("m", DEFAULT_BASE_URL, "k")
+
+
 def test_current_values_merges_file_and_env(tmp_path: Path) -> None:
     path = write(tmp_path, 'model = "m"\n')
     assert current_values(path, {"LOOPY_API_KEY": "k"}) == {

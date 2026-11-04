@@ -133,7 +133,9 @@ def ask_settings(prompter: Prompter, current: Mapping[str, str]) -> Settings:
     base_url = _ask(prompter, "Base URL", old_url or default_base_url(provider))
     old_key = current.get("api_key", "")
     hint = " (empty keeps the current key)" if old_key else ""
-    api_key = prompter.ask_secret(f"API key{hint}: ").strip() or old_key
+    api_key = ""
+    while not api_key:
+        api_key = prompter.ask_secret(f"API key{hint}: ").strip() or old_key
     return Settings(model=model, base_url=base_url, api_key=api_key, provider=provider)
 
 
@@ -145,8 +147,12 @@ def _ask_provider(prompter: Prompter, default: str) -> str:
 
 
 def _ask(prompter: Prompter, label: str, default: str) -> str:
+    """Ask until there is a value. Enter takes the default if there is one."""
     suffix = f" [{default}]" if default else ""
-    return prompter.ask(f"{label}{suffix}: ").strip() or default
+    answer = ""
+    while not answer:
+        answer = prompter.ask(f"{label}{suffix}: ").strip() or default
+    return answer
 
 
 def save_settings(path: Path, settings: Settings) -> None:
