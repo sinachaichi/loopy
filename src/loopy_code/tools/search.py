@@ -21,6 +21,8 @@ from loopy_code.tools.paths import display_path, resolve_inside
 MAX_GLOB_RESULTS = 200
 MAX_GREP_MATCHES = 200
 MAX_LINE_LENGTH = 300
+# Same check as git and grep: a NUL byte near the start means binary.
+BINARY_SNIFF_BYTES = 8192
 
 # Folders that are big, generated, or both. Searching them is slow and noisy.
 IGNORED_DIRS = frozenset(
@@ -143,9 +145,12 @@ def _grep_file(root: Path, path: Path, regex: re.Pattern[str]) -> list[str]:
     if real != root and root not in real.parents:
         return []
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")
+        raw = path.read_bytes()
     except OSError:
         return []
+    if b"\0" in raw[:BINARY_SNIFF_BYTES]:
+        return []
+    text = raw.decode("utf-8", errors="replace")
     shown = display_path(root, path)
     return [
         f"{shown}:{number}: {line[:MAX_LINE_LENGTH]}"

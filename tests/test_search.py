@@ -91,6 +91,18 @@ def test_grep_skips_file_links_to_outside(root: Path) -> None:
     )
 
 
+def test_grep_skips_binary_files(root: Path) -> None:
+    make_tree(root, {"a.py": "needle\n"})
+    (root / "image.png").write_bytes(b"\x89PNG\r\n\x00\x00needle\xff\n")
+    assert grep_tool(root).run({"pattern": "needle"}).output == "a.py:1: needle"
+
+
+def test_grep_still_reads_latin1_text(root: Path) -> None:
+    (root / "old.txt").write_bytes(b"caf\xe9 needle\n")
+    output = grep_tool(root).run({"pattern": "needle"}).output
+    assert output == "old.txt:1: caf\ufffd needle"
+
+
 def test_grep_no_matches(root: Path) -> None:
     make_tree(root, {"a.py": "x\n"})
     assert grep_tool(root).run({"pattern": "zzz"}).output == "no matches"
