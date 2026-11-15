@@ -13,6 +13,12 @@ own Messages API. The model has to support tool calls. See
 I wrote it to understand how tools like this work. It is meant to be small
 enough to read in an evening.
 
+![loopy reads app.py, shows a diff, asks before editing and running it](docs/demo.gif)
+
+The recording is of the real binary against a fake local model server, so
+it always shows the same run. `docs/demo.cast` is the same session for
+`asciinema play`.
+
 ## Install
 
 loopy needs Python 3.10 or newer. It runs on Linux, macOS and Windows.
@@ -272,6 +278,15 @@ does not protect against.
   not need to be installed first.
 
 ## Development
+
+To record the demo again you need [agg](https://github.com/asciinema/agg)
+on your PATH and loopy installed:
+
+```sh
+python scripts/make_demo.py --loopy "$(which loopy)"
+```
+
+Tests and checks:
 
 ```sh
 python -m venv .venv && source .venv/bin/activate
