@@ -13,6 +13,12 @@ own Messages API. The model has to support tool calls. See
 I wrote it to understand how tools like this work. It is meant to be small
 enough to read in an evening.
 
+![loopy reads app.py, shows a diff, asks before editing and running it](docs/demo.gif)
+
+The recording is of the real binary against a fake local model server, so
+it always shows the same run. `docs/demo.cast` is the same session for
+`asciinema play`.
+
 ## Install
 
 loopy needs Python 3.10 or newer. It runs on Linux, macOS and Windows.
@@ -199,6 +205,23 @@ Bigger coder models do a lot better.
 
 ## How it works
 
+```mermaid
+flowchart TD
+    prompt([User prompt]) --> model[Provider streams a reply from the model]
+    model --> calls{Tool calls?}
+    calls -- no --> answer([Final answer])
+    calls -- yes --> kind{Writes files or<br/>runs a command?}
+    kind -- no --> run[Run the tool]
+    kind -- yes --> ask{Allowed?<br/>prompt, always, or --yes}
+    ask -- yes --> run
+    ask -- no --> denied[Error result: denied]
+    run --> result[Tool result goes into the conversation]
+    denied --> result
+    result --> limit{max steps reached?}
+    limit -- no --> model
+    limit -- yes --> stop([Stop and say so])
+```
+
 Each request runs a small loop:
 
 1. loopy sends the system prompt, the conversation so far and the tool
@@ -255,6 +278,15 @@ does not protect against.
   not need to be installed first.
 
 ## Development
+
+To record the demo again you need [agg](https://github.com/asciinema/agg)
+on your PATH and loopy installed:
+
+```sh
+python scripts/make_demo.py --loopy "$(which loopy)"
+```
+
+Tests and checks:
 
 ```sh
 python -m venv .venv && source .venv/bin/activate
