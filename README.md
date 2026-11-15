@@ -199,6 +199,23 @@ Bigger coder models do a lot better.
 
 ## How it works
 
+```mermaid
+flowchart TD
+    prompt([User prompt]) --> model[Provider streams a reply from the model]
+    model --> calls{Tool calls?}
+    calls -- no --> answer([Final answer])
+    calls -- yes --> kind{Writes files or<br/>runs a command?}
+    kind -- no --> run[Run the tool]
+    kind -- yes --> ask{Allowed?<br/>prompt, always, or --yes}
+    ask -- yes --> run
+    ask -- no --> denied[Error result: denied]
+    run --> result[Tool result goes into the conversation]
+    denied --> result
+    result --> limit{max steps reached?}
+    limit -- no --> model
+    limit -- yes --> stop([Stop and say so])
+```
+
 Each request runs a small loop:
 
 1. loopy sends the system prompt, the conversation so far and the tool
