@@ -11,7 +11,8 @@ own Messages API. The model has to support tool calls. See
 [Supported models](#supported-models).
 
 I wrote it to understand how tools like this work. It is meant to be small
-enough to read in an evening.
+enough to read in an evening. Since 1.0 the config file, the flags and
+the slash commands stay compatible within the 1.x versions.
 
 ![loopy reads app.py, shows a diff, asks before editing and running it](docs/demo.gif)
 
@@ -252,8 +253,9 @@ does not protect against.
 - File tools only work inside the folder you started loopy in. Paths that
   point outside, with `..` or as an absolute path, are refused.
 - Before `write_file`, `edit_file` or `run_command`, loopy shows what it
-  wants to do and asks. For file changes you see the diff first. You can answer yes, no, or always. Always means
-  that tool runs without asking until you quit.
+  wants to do and asks. For file changes you see the diff first. You can
+  answer yes, no, or always. Always means that tool runs without asking
+  until you quit.
 - `--yes` turns the questions off. Only use it in a folder you can throw
   away or that is under version control.
 - `run_command` is a real shell. A command can do anything your user can
@@ -270,12 +272,14 @@ does not protect against.
 - There is no automatic summary of old messages. On a long session the
   context fills up; use `/clear` to start fresh.
 - Answers are shown as plain text as they stream, not rendered markdown.
+- There is one model per session. `/model` switches it, but it has to be
+  on the same base URL.
 - Only text files in UTF-8 can be read and edited.
 
 ## Ideas for later
 
-- A standalone binary (PyInstaller, or `uv tool install`) so Python does
-  not need to be installed first.
+- A standalone binary, for example with PyInstaller, so Python does not
+  need to be installed first.
 
 ## Development
 
