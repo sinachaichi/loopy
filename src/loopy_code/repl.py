@@ -18,6 +18,12 @@ Type a request and press Enter. Commands:
   /exit    quit (Ctrl+D works too)"""
 
 
+def is_command(line: str) -> bool:
+    """True for "/help", false for "/etc/hosts has a typo" and other paths."""
+    name = line.split()[0]
+    return name.startswith("/") and "/" not in name[1:]
+
+
 def prompt_reader() -> Callable[[], str]:
     session: PromptSession[str] = PromptSession()
     return lambda: session.prompt("> ")
@@ -42,7 +48,7 @@ class Repl:
                 continue
             if not line:
                 continue
-            if line.startswith("/"):
+            if is_command(line):
                 if not self.handle_command(line):
                     return
             else:

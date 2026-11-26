@@ -10,7 +10,7 @@ from loopy_code.errors import RateLimitError
 from loopy_code.messages import Message
 from loopy_code.permissions import Answer, Permissions
 from loopy_code.providers.base import StreamEvent
-from loopy_code.repl import Repl
+from loopy_code.repl import Repl, is_command
 from loopy_code.tools.base import ToolRegistry
 from loopy_code.tools.files import read_file_tool
 from loopy_code.ui import Renderer
@@ -60,6 +60,21 @@ def test_blank_lines_and_ctrl_c_at_prompt_are_ignored(root: Path) -> None:
     repl, client, _ = make_repl(root, [], "  ", KeyboardInterrupt(), "/exit", "x")
     repl.run()
     assert client.requests == []
+
+
+def test_input_starting_with_a_path_goes_to_the_model(root: Path) -> None:
+    replies = [text_reply("looking")]
+    repl, client, out = make_repl(root, replies, "/etc/hosts has a typo, fix it")
+    repl.run()
+    assert client.requests[0][-1].content == "/etc/hosts has a typo, fix it"
+    assert "unknown command" not in out.getvalue()
+
+
+def test_is_command() -> None:
+    assert is_command("/help")
+    assert is_command("/model gpt-x")
+    assert not is_command("/usr/bin/python crashes")
+    assert not is_command("fix /help text")
 
 
 def test_help_and_unknown_command(root: Path) -> None:
