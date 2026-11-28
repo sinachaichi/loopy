@@ -113,8 +113,10 @@ def test_repl_mode_starts_the_reader(tmp_path: Path) -> None:
     save_settings(harness.config_path, SETTINGS)
     lines = ["question", "/exit"]
     assert harness.run(make_reader=lambda: lambda: lines.pop(0)) == 0
-    output = harness.out.getvalue()
-    assert "using test-model" in output
+    # rich wraps the start line when the project path is long, as it is
+    # in the Windows temp folder, so compare without line breaks.
+    output = " ".join(harness.out.getvalue().split())
+    assert "using test-model (openai)" in output
     assert "answer" in output
 
 
